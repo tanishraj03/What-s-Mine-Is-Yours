@@ -14,8 +14,8 @@ Pick one when you create a room or start on one device. Whoever joins gets the h
 
 | | Time | Chapters | Stops per chapter | Spins | Second-vote timer |
 | --- | --- | --- | --- | --- | --- |
-| **Quick life** | about 15 min | 3 | 8 | about 11 | 30 seconds |
-| **Full life** | about 40 min | 5 | 12 | about 27 | 45 seconds |
+| **Quick life** | about 15 min | 3 | 8 | about 11 | 1 minute |
+| **Full life** | about 40 min | 5 | 12 | about 27 | 1 minute |
 
 Both run from age 21 to 65. Dreams need more points in a full life.
 

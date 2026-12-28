@@ -79,7 +79,7 @@ export const modes = {
     time: 'About 15 min',
     spins: 'about 11 spins',
     stops: 8,
-    talk: 30,
+    talk: 60,
     chapters: [
       ['Figuring it out', 21, 32, 'First jobs, first flat, first real fight.'],
       ['Putting down roots', 33, 50, 'Everyone wants something from you now.'],
@@ -91,7 +91,7 @@ export const modes = {
     time: 'About 40 min',
     spins: 'about 27 spins',
     stops: 12,
-    talk: 45,
+    talk: 60,
     chapters: [
       ['Figuring it out', 21, 25, 'First jobs, first flat, first real fight.'],
       ['Taking chances', 26, 30, 'The big questions start arriving.'],

@@ -231,7 +231,7 @@ test('Time running out counts as holding, and the second player always gets time
   assert(expire(s, 65000))
   assert.equal(s.history[0].reason, 'Deal')
   const t = disagree()
-  assert(expire(t, 46000))
+  assert(expire(t, 61000))
   assert.equal(t.history[0].text, fallout.held.text)
   assert(!expire(t, 90000))
 })
