@@ -1,7 +1,7 @@
 import { T, stage, release, place } from './kit.js'
-import { world, path, landmarks } from './places.js'
+import { world } from './places.js'
 import { character } from './people.js'
-import { types, routes } from './deck.js'
+import { types } from './deck.js'
 
 const el = (id) => document.getElementById(id)
 let env,
@@ -42,15 +42,15 @@ function pinLabels() {
   const size = (innerHeight / span) * 2.28
   ;[...pins.children].forEach((node, i) => {
     let point
-    if (i < 13) {
-      const [x, z] = path[i]
-      point = viewPoint(x, 0.458, z)
+    if (i < layout.stops.length) {
+      const [x, y, z] = layout.stops[i]
+      point = viewPoint(x, y + 0.42, z)
       node.style.width = Math.max(32, size) + 'px'
       node.style.height = Math.max(32, size * Math.sin(pitch)) + 'px'
       node.classList.toggle('current', i === stop)
       node.classList.toggle('done', i < stop)
     } else {
-      const [, x, y, z] = landmarks[data.city][i - 13]
+      const [, x, y, z] = layout.marks[i - layout.stops.length]
       point = viewPoint(x, y + 0.41, z)
     }
     node.style.left = point[0] + 'px'
@@ -59,9 +59,9 @@ function pinLabels() {
 }
 function tags() {
   pins.innerHTML =
-    path
-      .map((_, i) => {
-        const [name, , color] = types[routes[data.chapter][i]]
+    data.route
+      .map((type, i) => {
+        const [name, , color] = types[type]
         return (
           '<button class="stop" data-act="tile-' +
           i +
@@ -72,13 +72,28 @@ function tags() {
           ', ' +
           name +
           '"><span>' +
-          (i === 0 ? 'Start' : i === 12 ? 'Finish' : i) +
+          (i === 0 ? 'Start' : i === data.route.length - 1 ? 'Finish' : i) +
           '</span><b>' +
           name +
           '</b></button>'
         )
       })
-      .join('') + landmarks[data.city].map(([name]) => '<div class="landmark">' + name + '</div>').join('')
+      .join('') + layout.marks.map(([name]) => '<div class="landmark">' + name + '</div>').join('')
+}
+function bounds() {
+  const box = [1e9, -1e9, 1e9, -1e9]
+  const add = ([x, y, z], pad) => {
+    const u = x * Math.cos(yaw) - z * Math.sin(yaw),
+      v = y * Math.cos(pitch) - (x * Math.sin(yaw) + z * Math.cos(yaw)) * Math.sin(pitch)
+    box[0] = Math.min(box[0], u - pad)
+    box[1] = Math.max(box[1], u + pad)
+    box[2] = Math.min(box[2], v - pad)
+    box[3] = Math.max(box[3], v + pad)
+  }
+  layout.stops.forEach((p) => add(p, 2.1))
+  layout.marks.forEach(([, ...p]) => add(p, 0.9))
+  const [a, b, d, e] = box
+  return { x: (a + b) / 2, y: (d + e) / 2, w: b - a, h: e - d }
 }
 function camera() {
   const w = innerWidth,
@@ -87,14 +102,19 @@ function camera() {
   const home = mode === 'home'
   const menuMobile = w / h < 1.04
   const ratio = Math.min(window.devicePixelRatio || 1, 1.8, 2350 / w, 1560 / h)
-  const height = home
-    ? menuMobile
-      ? Math.max((35 * h) / w, 46)
-      : Math.max(21, (44 * h) / w)
-    : Math.max(27, (37 * h) / w)
+  const height = home ? (menuMobile ? Math.max((35 * h) / w, 46) : Math.max(21, (44 * h) / w)) : 0
   const offset = home ? (menuMobile ? 0 : -0.204) : 0
   const top = home ? (menuMobile ? -0.252 : -0.005) : -0.012
-  span = height / zoom
+  // Outside the menu, frame the stops and landmarks of this particular board.
+  let low = 0,
+    side = offset
+  if (home) span = height / zoom
+  else {
+    const f = bounds()
+    span = Math.max(f.h / (mode === 'board' ? 0.69 : h < 620 ? 0.7 : 0.765), (f.w / 0.93) * (h / w)) / zoom
+    low = f.y / span / zoom ** 2 - (mode === 'board' ? 0.02 / zoom : 0)
+    side = f.x / ((span * w) / h) / zoom ** 2
+  }
   env.setup(
     Math.floor(w * ratio),
     Math.floor(h * ratio),
@@ -102,21 +122,23 @@ function camera() {
     yaw,
     pitch,
     panX,
-    home ? 1.39 : 0.69,
+    home ? 1.39 : 0,
     panZ,
-    offset,
-    top,
+    side,
+    home ? top : low,
   )
   pinLabels()
 }
 function placePawns(t) {
-  const p = path[stop],
-    prev = travel ? path[travel.start] : p
+  const { trail, index } = layout
   const f = travel ? clamp((t - travel.when) / 330, 0, 1) : 1
-  const step = f * f * (3 - 2 * f)
-  const x = prev[0] + step * (p[0] - prev[0]),
-    z = prev[1] + step * (p[1] - prev[1])
-  const facing = f === 1 ? yaw : Math.atan2(p[0] - prev[0], p[1] - prev[1])
+  const from = travel ? index[travel.start] : index[stop],
+    along = from + f * f * (3 - 2 * f) * (index[stop] - from),
+    p = trail[Math.floor(along)],
+    q = trail[Math.min(trail.length - 1, Math.floor(along) + 1)],
+    k = along % 1
+  const [x, y, z] = p.map((v, i) => v + k * (q[i] - v))
+  const facing = f === 1 ? yaw : Math.atan2(q[0] - p[0], q[2] - p[2]) + (index[stop] < from ? Math.PI : 0)
   const size = mode === 'home' ? 1.15 : 0.835
   actors.forEach((actor, i) => {
     const side = (i - 0.5) * 1.55 * size
@@ -124,7 +146,7 @@ function placePawns(t) {
     place(
       actor,
       x + side * Math.cos(yaw),
-      0.433 + Math.sin(Math.PI * f) * 0.26,
+      y + 0.4 + Math.sin(Math.PI * f) * 0.26,
       z - side * Math.sin(yaw),
       a,
       size,
@@ -159,7 +181,7 @@ function frame(t) {
   dirty = false
 }
 function framePlayer() {
-  const [x, z] = path[stop]
+  const [x, , z] = layout.stops[stop]
   const factor = zoom < 2.5 ? 0.69 : 1
   panX = x * factor
   panZ = z * factor
@@ -177,8 +199,8 @@ function reset() {
   dirty = true
 }
 function moveToCurrent() {
-  ;[panX, panZ] = path[stop]
-  zoom = clamp(Math.max(27, (37 * innerHeight) / innerWidth) / 13.4, 1, 6)
+  ;[panX, , panZ] = layout.stops[stop]
+  zoom = clamp((span * zoom) / 13.4, 1, 6)
   pitch = 0.74
   dirty = true
 }
@@ -212,9 +234,9 @@ export function walk(i) {
 function fallback() {
   document.body.classList.add('flat')
   el('fallback').style.backgroundImage = 'url(assets/' + data.city + '.webp)'
-  pins.innerHTML = path
-    .map((_, i) => {
-      const [name, , color] = types[routes[data.chapter][i]]
+  pins.innerHTML = data.route
+    .map((type, i) => {
+      const [name, , color] = types[type]
       const row = Math.floor(i / 4),
         n = i % 4
       return (
@@ -236,7 +258,13 @@ function fallback() {
     .join('')
 }
 export function display(next) {
-  const changed = next.mode !== mode || next.city !== data.city || next.chapter !== data.chapter
+  const first = !data.route
+  const changed =
+    first ||
+    next.mode !== mode ||
+    next.city !== data.city ||
+    next.seed !== data.seed ||
+    next.route.join() !== data.route.join()
   const swap = next.cast.join() != data.cast?.join()
   mode = next.mode
   data = next
@@ -245,7 +273,6 @@ export function display(next) {
   if (moved) {
     travel = null
     stop = next.pos
-    if (zoom > 1.1) framePlayer()
   }
   if (!env && !still) {
     try {
@@ -262,12 +289,13 @@ export function display(next) {
   }
   if (changed || !layout) {
     if (layout) release(layout.group)
-    layout = world(next.city, next.chapter)
+    layout = world(next.city, next.route, next.seed)
     env.scene.add(layout.group)
+    env.light(layout.light)
     pins.className = ''
     tags()
     reset()
-  }
+  } else if (moved && zoom > 1.1) framePlayer()
   if (swap) {
     actors.forEach(release)
     actors = next.cast.map((i) => character(i))

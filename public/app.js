@@ -1,9 +1,21 @@
 import { display, showPerson, walk, viewControl } from './view.js'
-import { placeName, jobs } from './deck.js'
 import icons from './icons.js'
 import qr from './qr.js'
-import { cast, chapters, goals, routes, types } from './deck.js'
-import { create, join, act, expire, view, progress, percent } from './game.js'
+import { cast, cities, goals, modes, placeName, types } from './deck.js'
+import {
+  create,
+  join,
+  act,
+  expire,
+  progress,
+  percent,
+  target,
+  chapters,
+  stops,
+  lastChapter,
+  fallout,
+  wear,
+} from './game.js'
 
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -18,7 +30,7 @@ const img = (i) => '<img class="face" alt="' + cast[i][0] + '" src="' + asset('f
 const heart = '<img class="heart" alt="" src="' + asset('heart.svg') + '">'
 const cash = (n) => '₹' + (n * 1000).toLocaleString('en-IN')
 const amt = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + Math.abs(n) + 'k'
-const signed = (n) => (n > 0 ? '+' : '') + n
+const signed = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n)
 const B = (a, str, cl = '', attrs = '') =>
   '<button type="button" class="' + cl + '" data-act="' + a + '" ' + attrs + '>' + str + '</button>'
 const icon = (a, n, label) => B(a, I(n), 'tool', 'aria-label="' + label + '" title="' + label + '"')
@@ -49,6 +61,9 @@ let screen = 'home',
   choice = null,
   gate = false,
   mode = '',
+  length = 'quick',
+  arrival = '',
+  arrivalTimer,
   avatar = 0,
   host = null,
   username = '',
@@ -94,7 +109,25 @@ function tools() {
   )
 }
 
-let preview = 0
+let preview = Math.floor(Math.random() * cities.length)
+// The board shown outside a game
+const demo = [
+  'start',
+  'choice',
+  'love',
+  'ticket',
+  'build',
+  'secret',
+  'match',
+  'chance',
+  'choice',
+  'ticket',
+  'love',
+  'build',
+  'end',
+]
+const show = (mode) =>
+  display({ mode, city: preview, route: demo, seed: 0, pos: mode === 'home' ? 6 : 0, cast: [0, 1] })
 const landscape = () => '<div class="wash"></div>'
 const cameraControls = () =>
   '<div class="cameras">' +
@@ -105,38 +138,44 @@ const cameraControls = () =>
   (screen === 'board' ? icon('cam-follow', 'target', 'Find your players') : '') +
   icon('cam-reset', 'refresh-cw', 'Reset camera') +
   '</div>'
-const current = () => s?.city ?? s?.chapter ?? preview
-const journey = () =>
-  (s.places || chapters.slice(0, s.chapter + 1).map((_, i) => i)).map(placeName).join(' → ')
+const current = () => s?.city ?? preview
+const journey = () => s.places.map(placeName).join(' → ')
+const lastStop = () => s.pos === stops(s)
 const tips = {
   start:
     'Both characters start here. Spin to move one to four stops together. The two of you take turns spinning.',
   choice:
-    'Make a joint decision. Lock in your own vote first. If your choices differ, you have 60 seconds to agree.',
+    'Make a joint decision. Lock in your own vote first. If your choices differ, you both vote once more in secret. Miss again and it costs you.',
   love: 'Make time for each other or save the money. Choices marked Date count towards your personal goals.',
   build:
     'Back a project, take a job or invest in a home. Income changes apply to the next payday and every one after it.',
-  chance:
-    'A surprise happens to both of you. Its effects apply automatically and neither player has to vote.',
+  chance: 'A surprise happens to both of you. Some surprises come with a plane ticket. Nobody votes.',
   secret:
     'Only the spinner chooses. Spend from your own wallet, skip the purchase or use joint funds secretly. A hidden purchase costs 6 bond two turns later or at retirement.',
   match:
     'Choose what you think your partner will pick. Matching answers earn ₹20,000 and 10 bond. There is no negotiation on this stop.',
-  end: 'Choose your next home together. You can relocate for work, return after a short visit, or stay. A split vote at timeout keeps you home. In the final chapter this is your retirement decision.',
+  ticket:
+    'Decide whether to leave town, and how. You might know the destination or you might be holding a mystery ticket. A visit lasts two stops, then you go home. A new job moves you for good.',
+  end: 'Choose where life goes next: relocate for work, take a trip or stay. If you can’t agree after two votes, fate picks a city for you. In the final chapter this is your retirement decision.',
 }
 const navCity = () =>
   '<div class="travelbar">' +
   icon('city-back', 'chevron-left', 'Previous city') +
-  '<div><small>' +
-  (preview ? 'Explore India' : 'Starting city') +
-  '</small><strong>' +
-  placeName(preview) +
-  '</strong></div>' +
+  B(
+    'cities',
+    '<small>' +
+      cities[preview].country +
+      '</small><strong>' +
+      placeName(preview) +
+      '</strong><span>All ' +
+      cities.length +
+      ' places</span>',
+  ) +
   icon('city-next', 'chevron-right', 'Next city') +
   '</div>'
 function explore() {
   screen = 'explore'
-  display({ mode: 'explore', city: preview, chapter: 0, pos: 0, cast: [0, 1] })
+  show('explore')
   app.innerHTML =
     '<div class="exploreNav">' +
     B('exit', I('arrow-left') + ' Main menu', 'paper') +
@@ -146,7 +185,59 @@ function explore() {
     cameraControls() +
     '<div class="dragHelp">Drag to rotate · Select a stop to learn its rules</div>'
 }
-const smallLink = (a, n, t) => B(a, I(n) + t, 'link')
+const tile = (i, note, attrs = '') =>
+  B(
+    'visit-' + i,
+    '<img loading="lazy" src="' +
+      asset(i + '.webp') +
+      '" alt=""><b>' +
+      placeName(i) +
+      '</b><small>' +
+      note +
+      '</small>',
+    'cityTile',
+    attrs,
+  )
+function atlas() {
+  modal = 'cities'
+  const group = (title, india) =>
+    '<h3>' +
+    title +
+    '</h3><div class="cityGrid">' +
+    cities
+      .map((c, i) => ((c.country === 'India') === india ? tile(i, india ? c.tag : c.country) : ''))
+      .join('') +
+    '</div>'
+  pane(heading('Explore', 'Where you could end up') + group('India', true) + group('The world', false), true)
+}
+function chooseLength(next) {
+  modal = 'length'
+  pane(
+    heading(next === 'local' ? 'One device' : 'New room', 'How long have you got?') +
+      '<div class="lengths">' +
+      Object.entries(modes)
+        .map(([key, m]) =>
+          B(
+            'length-' + key + '-' + next,
+            '<em>' +
+              I('timer') +
+              m.time +
+              '</em><strong>' +
+              m.name +
+              '</strong><span>Age 21 to 65 in ' +
+              m.chapters.length +
+              ' chapters, ' +
+              m.spins +
+              '.</span><small>' +
+              m.chapters.map((c) => c[0]).join(' · ') +
+              '</small>',
+            'length ' + key,
+          ),
+        )
+        .join('') +
+      '</div>',
+  )
+}
 function home() {
   screen = 'home'
   s = local = session = null
@@ -159,9 +250,7 @@ function home() {
   busy = false
   overlay.innerHTML = ''
   const resumable = (!file && get('session')) || get('local')
-
-  preview = 0
-  display({ mode: 'home', city: 0, chapter: 0, pos: 0, cast: [0, 1] })
+  show('home')
   app.innerHTML =
     landscape() +
     tools() +
@@ -171,7 +260,7 @@ function home() {
     '<h1>Jodi' +
     heart +
     '</h1><h3>Two lives. One bank account.</h3>' +
-    '<p>Start at 21 in Bengaluru. Choose where to work, what to spend and where to call home.</p>' +
+    '<p>Start at 21 in Bengaluru. Every choice, and every bit of luck, can land you in a different city.</p>' +
     '<div class="actions">' +
     (resumable ? B('resume', I('rotate-cw') + 'Resume game' + I('chevron-right'), 'pixel mint') : '') +
     (file
@@ -184,7 +273,15 @@ function home() {
     '</div></section>' +
     B(
       'explore',
-      I('map-pin') + '<span><small>Bengaluru, India</small>Explore the board</span>' + I('arrow-right'),
+      I('map-pin') +
+        '<span><small>' +
+        placeName(preview) +
+        ', ' +
+        cities[preview].country +
+        '</small>Explore ' +
+        cities.length +
+        ' places</span>' +
+        I('arrow-right'),
       'explore',
     )
 }
@@ -228,25 +325,29 @@ function help(page = 0) {
     [
       'Reach 65 together',
       'Choose two characters and take turns spinning. Both move one to four stops together. Keep your bond above zero and avoid bankruptcy until retirement. Whoever completes more of their three secret goals wins. Equal scores tie.',
-      'Create a room and share its six-character code. Or take turns on one device.',
+      'A quick life takes about 15 minutes and a full life about 40. Create a room and share its code, or take turns on one device.',
       'users-round',
     ],
     [
-      'Follow the path',
-      'The numbers on the ground show your route. Tap any stop for its rules. Drag to rotate, or Shift-drag to pan. On a phone, zoom in to pan. The target finds your pair and the square fits the whole board.',
-      'The first four stars let you choose where to live. Start in Bengaluru, then follow a job, take a two-stop trip or stay home. The last star is retirement.',
-      'map',
+      'Go where life sends you',
+      'There are ' +
+        cities.length +
+        ' places to end up in. Departures stops, wedding invites, wrong trains and job offers can all move you to a new board, even halfway through a chapter. The stops are shuffled every time.',
+      'A visit lasts two stops before you head home. A new job moves you for good and replaces your last city bonus. Tap a stop for its rules and drag to look around.',
+      'plane',
     ],
     [
-      'Vote in private',
-      'Choose an answer and lock it in. Your partner cannot see it until both votes are in. A first-try match adds 3 bond. If you disagree, you have 60 seconds to switch to the same answer.',
-      'At zero the spinner’s latest pick wins and you lose 9 bond. A milestone uses its last option instead. Each player can add 30 seconds once or offer ₹10,000 from their wallet once.',
-      'timer',
+      'Agree, or pay for it',
+      'Vote in private. A first-try match adds 3 bond. If you disagree, you see each other’s answers and both vote once more, in secret, on the same three options. Hold your ground or switch?',
+      'Match and you have a deal. If you both hold, you lose 12 bond. If you both switch and still miss, you lose ₹25,000. If one of you wanders off to a new answer, you lose 6 bond and ₹12,000. Either way nobody gets their pick.',
+      'handshake',
     ],
     [
       'Read your money',
       'The joint balance belongs to both of you. Every stop pays both salaries minus ₹36,000 in expenses. Your wallet gets ₹3,000 separately, or ₹6,000 if you play as Adi. Income changes start next stop.',
-      'Cost tags show one-time spending. The heart measures your bond out of 100. Zero bond ends the run. Personal savings automatically cover a shortfall if you can afford it.',
+      'The heart measures your bond out of 100. Everyday life wears it down by ' +
+        wear +
+        ' at every stop, so keep topping it up. Zero bond ends the run. Personal savings cover a shortfall if you can afford it.',
       'wallet',
     ],
   ]
@@ -290,9 +391,10 @@ function showCast() {
         : mode === 'join'
           ? 'Join room · ' + esc(code)
           : 'Create room'
+  const plan = modes[length]
   pane(
     '<div class="casting">' +
-      heading(title, 'Choose your character') +
+      heading(title + ' · ' + plan.name + ', ' + plan.time.toLowerCase(), 'Choose your character') +
       '<div class="selection"><div class="sheet"><div id="figure"></div><div class="who"><h3>' +
       n +
       '</h3><b>' +
@@ -356,7 +458,7 @@ function lobby() {
     tools() +
     '<div class="shade"><section class="dialog center">' +
     icon('exit', 'x', 'Leave lobby') +
-    heading('Online multiplayer', 'Invite your partner') +
+    heading(modes[s.mode].name + ' · ' + modes[s.mode].time, 'Invite your partner') +
     '<p>Scan to join on a second device, or enter this code in Join room.</p><div class="qr">' +
     q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }) +
     '</div>' +
@@ -397,8 +499,27 @@ function accept(data) {
   }
   startTurn(before)
 }
+function announce() {
+  const c = cities[s.city]
+  arrival =
+    '<div class="arrival"><small>' +
+    (s.visitLeft ? 'Visiting for ' + s.visitLeft + ' stops' : s.city === s.base ? 'Home' : c.country) +
+    '</small><strong>' +
+    c.name +
+    '</strong><span>' +
+    c.country +
+    ' · ' +
+    c.tag +
+    '</span></div>'
+  clearTimeout(arrivalTimer)
+  arrivalTimer = setTimeout(() => {
+    arrival = ''
+    document.querySelector('.arrival')?.remove()
+  }, 3800)
+}
 function startTurn(before) {
   screen = 'board'
+  if (before && before.city !== s.city) announce()
   if (!before || before.phase !== s.phase) {
     choice = null
     gate = false
@@ -434,11 +555,13 @@ async function resume(target) {
   const saved = target || get('session')
   if (!target && (file || get('recent') === 'local' || !saved) && get('local')) {
     local = get('local')
+    // Time does not run while a shared-device game is closed.
+    if (local.phase === 'talk') local.deadline = Math.max(local.deadline || 0, Date.now() + 20000)
     expire(local)
     me = local.active
-    if (local.phase === 'vote' && local.votes[me] !== null) me = 1 - me
+    if (['vote', 'talk'].includes(local.phase) && local.votes[me] !== null) me = 1 - me
     s = local
-    gate = s.phase === 'vote' || s.phase === 'personal'
+    gate = ['vote', 'talk', 'personal'].includes(s.phase)
     screen = 'board'
     render()
     return
@@ -462,6 +585,7 @@ async function peek() {
     return resume(get('room-' + code))
   }
   const res = await api({ action: 'peek', code })
+  length = res.mode
   setup('join', res.host)
 }
 async function profile() {
@@ -472,7 +596,7 @@ async function profile() {
     return
   }
   if (mode === 'second') {
-    const l = create(first)
+    const l = create(first, length)
     join(l, profile)
     local = s = l
     me = 0
@@ -484,7 +608,7 @@ async function profile() {
     render()
     return
   }
-  const data = await api({ action: mode, code, profile })
+  const data = await api({ action: mode, code, profile, mode: length })
   modal = ''
   overlay.innerHTML = ''
   accept(data)
@@ -496,14 +620,12 @@ async function action(action, params = {}, id = me) {
     act(local, id, data)
     if (action === 'next' && local.phase === 'result' && !local.ready[1 - id]) act(local, 1 - id, data)
     s = local
-    if (s.phase === 'vote' && action === 'choose') {
-      me = 1 - id
-      choice = null
-      gate = true
-    } else me = s.active
+    // The second vote starts with the spinner again, then the device goes back across.
+    me = ['vote', 'talk'].includes(s.phase) && s.votes[s.active] !== null ? 1 - s.active : s.active
     put('local', local)
     startTurn(before)
-    if (before.phase === 'spin' && ['vote', 'personal'].includes(s.phase)) {
+    if (action !== 'next' && ['vote', 'personal', 'talk'].includes(s.phase)) {
+      choice = null
       gate = true
       if (!anim) render()
     }
@@ -575,7 +697,7 @@ function controls() {
     '<div><small>' +
     (can && !local ? 'Your turn' : name(s.active) + '’s turn') +
     '</small><b>' +
-    (anim ? 'Moving…' : 'Stop ' + s.pos + ' / 12') +
+    (anim ? 'Moving…' : 'Stop ' + s.pos + ' / ' + stops(s)) +
     '</b></div></div>' +
     B(
       'spin',
@@ -605,8 +727,10 @@ function controls() {
               (s.visitLeft === 1 ? '' : 's')
             : 'Chapter ' +
               (s.chapter + 1) +
-              ' of 5 · ' +
-              chapters[s.chapter][1] +
+              ' of ' +
+              chapters(s).length +
+              ' · ' +
+              chapters(s)[s.chapter][0] +
               ' · ' +
               (local ? 'Shared screen' : 'Room ' + session.code)) +
         '</div>'
@@ -622,20 +746,18 @@ function wheel() {
 }
 function render() {
   if (!s || screen !== 'board') return
-  const old = $('message'),
-    draft = old?.value || '',
-    focus = old && document.activeElement === old,
-    scroll = $('event')?.scrollTop || 0
-
+  const scroll = $('event')?.scrollTop || 0
   display({
     mode: 'board',
-    city: current(),
-    chapter: s.chapter,
+    city: s.city,
+    route: s.route,
+    seed: s.seed,
     pos: anim ? s.from : s.pos,
     cast: s.players.map((p) => p.avatar),
   })
   app.innerHTML =
     controls() +
+    (s.phase === 'spin' ? arrival : '') +
     (!anim && s.phase !== 'spin'
       ? '<div class="shade eventShade"><section id="event" class="dialog" role="dialog">' +
         eventPanel() +
@@ -645,11 +767,6 @@ function render() {
   if ($('event')) {
     for (const el of app.querySelectorAll('.hud,.foot,.cameras')) el.inert = true
     $('event').scrollTop = scroll
-  }
-  if ($('message')) {
-    $('message').value = draft
-    if (focus) $('message').focus({ preventScroll: true })
-    $('chats').scrollTop = $('chats').scrollHeight
   }
 }
 
@@ -666,59 +783,157 @@ function balances() {
     '</span></div>'
   )
 }
-const voteRow = (i, v) =>
+const voteRow = (i, v, label = '') =>
   '<div class="vote">' +
   img(s.players[i].avatar) +
   '<b>' +
   name(i) +
+  (label ? '<small>' + label + '</small>' : '') +
   '</b><span>' +
-  esc(s.event.options[v].text) +
+  esc(optionText(v)) +
   '</span></div>'
+const optionText = (v) => s.event.options[v].text
+const firstVotes = () => '<div class="votes">' + s.initial.map((v, i) => voteRow(i, v)).join('') + '</div>'
+// After a second vote, show what each player did with their chance to move.
+const bothVotes = () =>
+  '<div class="votes">' +
+  s.players
+    .map(
+      (_, i) =>
+        '<div class="swap">' +
+        img(s.players[i].avatar) +
+        '<div><b>' +
+        name(i) +
+        (s.second[i] === s.initial[i] ? ' held' : ' switched') +
+        '</b><span>' +
+        (s.second[i] === s.initial[i] ? '' : '<s>' + esc(optionText(s.initial[i])) + '</s> → ') +
+        esc(optionText(s.second[i])) +
+        '</span></div></div>',
+    )
+    .join('') +
+  '</div>'
+const stake = (label, { cash, bond }) =>
+  '<div><span>' +
+  label +
+  '</span><b>' +
+  [bond ? signed(bond) + ' bond' : '', cash ? amt(cash) : ''].filter(Boolean).join('<br>') +
+  '</b></div>'
+const stakes = () =>
+  '<div class="stakes">' +
+  '<div class="good"><span>You match</span><b>Deal!</b></div>' +
+  stake('Both hold', fallout.held) +
+  stake('Both switch', fallout.crossed) +
+  stake('One picks a third', fallout.missed) +
+  '</div>'
+const countdown = () =>
+  '<div class="clock">' + I('timer') + '<span id="remaining">' + remaining() + '</span>s</div>'
+const penalty = (h) => {
+  const f = h.reason === 'No deal' && Object.values(fallout).find((f) => f.text === h.text)
+  return f && [f.bond ? signed(f.bond) + ' bond' : '', f.cash ? amt(f.cash) : ''].filter(Boolean).join(' · ')
+}
+function nextLabel() {
+  if (s.ready[me]) return 'Waiting for ' + name(1 - me)
+  if (s.finished) return 'Your life recap'
+  const t = s.travel
+  if (t?.mode === 'move') return I('plane') + 'Move to ' + placeName(t.city)
+  if (t?.mode === 'visit') return I('plane') + 'Go to ' + placeName(t.city)
+  if (s.city !== s.base && (t || s.visitLeft === 1)) return 'Head home to ' + placeName(s.base)
+  return lastStop() ? 'Next chapter' : 'Continue' + I('arrow-right')
+}
+const ticket = (city) =>
+  '<div class="ticket"><img src="' +
+  asset(city + '.webp') +
+  '" alt=""><div><small>' +
+  (s.travel.mode === 'move' ? 'New home' : 'Two-stop visit') +
+  '</small><strong>' +
+  placeName(city) +
+  '</strong><span>' +
+  cities[city].country +
+  ' · ' +
+  cities[city].tag +
+  '</span></div></div>'
+const destination = (o) =>
+  o.to !== undefined
+    ? typeof o.to === 'string'
+      ? '?'
+      : o.to
+    : o.mode === 'move' || o.mode === 'visit'
+      ? o.city
+      : null
+const thumb = (to) =>
+  to === null
+    ? ''
+    : to === '?'
+      ? '<span class="sceneThumb mystery">?</span>'
+      : '<img class="sceneThumb" alt="" src="' + asset(to + '.webp') + '">'
+function effects(o, wallet) {
+  const to = destination(o)
+  return [
+    o.cash
+      ? [(wallet ? 'Wallet cost ' : o.cash < 0 ? 'Cost ' : 'Earn ') + cash(Math.abs(o.cash)), 'money']
+      : '',
+    o.bond ? [signed(o.bond) + ' bond'] : '',
+    o.income ? [amt(o.income) + ' per stop'] : '',
+    o.mode === 'move'
+      ? ['New home', 'go']
+      : to === '?'
+        ? ['Surprise city · 2 stops', 'go']
+        : to !== null
+          ? ['Visit · 2 stops', 'go']
+          : '',
+    {
+      home: ['Home upgrade'],
+      work: ['Work'],
+      pet: ['Pet'],
+      fun: ['Date'],
+      build: ['Project'],
+      trip: ['Travel memory'],
+    }[o.tag] || '',
+  ]
+    .filter(Boolean)
+    .map(([text, kind = '']) => '<em class="' + kind + '">' + text + '</em>')
+    .join('')
+}
 function eventPanel() {
   if (s.phase === 'finish') return finish()
-  if (gate)
-    return (
-      '<div class="center">' +
-      img(mine().avatar) +
-      heading('Pass the device', name(me) + '’s choice') +
-      '<p>Keep your answer private until both players have voted.</p>' +
-      B('reveal', 'I’m ready', 'pixel primary') +
-      '</div>'
-    )
   const e = s.event,
     personal = s.phase === 'personal',
     talk = s.phase === 'talk'
+  if (gate)
+    return (
+      (talk ? countdown() : '') +
+      '<div class="center">' +
+      img(mine().avatar) +
+      heading('Pass the device', name(me) + (talk ? '’s final answer' : '’s choice')) +
+      (talk ? firstVotes() : '') +
+      '<p>' +
+      (talk
+        ? 'You didn’t agree. You each get one more vote, in secret.'
+        : 'Keep your answer private until both players have voted.') +
+      '</p>' +
+      B('reveal', 'I’m ready', 'pixel primary') +
+      '</div>'
+    )
   if (s.phase === 'result') {
-    const h = s.history.at(-1)
+    const h = s.history.at(-1),
+      going = s.travel && s.travel.mode !== 'stay'
     return (
       heading(h.reason, h.title) +
-      (s.type === 'chance' ? '<p>' + s.event.story + '</p>' : '') +
-      (s.initial ? '<div class="votes">' + s.initial.map((v, i) => voteRow(i, v)).join('') + '</div>' : '') +
-      '<div class="outcome">' +
+      (s.type === 'chance' ? '<p>' + e.story + '</p>' : '') +
+      (s.second ? bothVotes() : s.initial ? firstVotes() : '') +
+      '<div class="' +
+      (h.reason === 'No deal' ? 'alert' : 'outcome') +
+      '">' +
       h.text +
       '</div>' +
-      row('Choice & character bonuses', amt(h.cash)) +
-      row('Pay after living costs', amt(h.payday)) +
-      row('Bond', signed(h.bond)) +
-      (h.inc ? row('Future income per stop', amt(h.inc)) : '') +
+      (going ? ticket(s.travel.city) : '') +
       (h.note ? '<p class="alert">' + esc(h.note) + '</p>' : '') +
+      row(h.reason === 'No deal' ? 'Penalty' : 'Choice & character bonuses', penalty(h) || amt(h.cash)) +
+      row('Pay after living costs', amt(h.payday)) +
+      row('Bond, after everyday life (−' + wear + ')', signed(h.bond)) +
+      (h.inc ? row('Future income per stop', amt(h.inc)) : '') +
       balances() +
-      B(
-        'next',
-        s.ready[me]
-          ? 'Waiting for ' + name(1 - me)
-          : s.finished
-            ? 'Your life recap'
-            : s.pos === 12
-              ? s.travel?.mode === 'move'
-                ? 'Move to ' + placeName(s.travel.city)
-                : s.travel?.mode === 'visit'
-                  ? 'Visit ' + placeName(s.travel.city)
-                  : 'Next chapter'
-              : 'Continue' + I('arrow-right'),
-        'pixel primary',
-        s.ready[me] ? 'disabled' : '',
-      )
+      B('next', nextLabel(), 'pixel primary', s.ready[me] ? 'disabled' : '')
     )
   }
   if (personal && me !== s.active)
@@ -728,137 +943,76 @@ function eventPanel() {
       heading('Personal stop', name(s.active) + ' is shopping') +
       '<p>You’ll find out soon enough.</p></div>'
     )
-  if (!talk && s.votes[me] != null)
+  if (s.votes[me] != null)
     return (
+      (talk ? countdown() : '') +
       '<div class="center">' +
       I('lock') +
-      heading('Vote locked', 'Waiting for ' + name(1 - me)) +
-      '<p>Both choices will be revealed together.</p></div>'
+      heading(talk ? 'Final answer locked' : 'Vote locked', 'Waiting for ' + name(1 - me)) +
+      '<p>' +
+      (talk
+        ? 'Did you both move? Did either of you? No take-backs now.'
+        : 'Both choices will be revealed together.') +
+      '</p></div>'
     )
-  let label = talk ? 'Negotiation' : types[s.type][0] + ' · ' + placeName(current())
-  let body =
+  return (
+    (talk ? countdown() : '') +
+    heading(
+      talk ? 'You disagreed · Vote again' : types[s.type][0] + ' · ' + placeName(s.city),
+      talk ? 'Hold or switch?' : e.title,
+    ) +
     (talk
-      ? '<div class="clock">' + I('timer') + '<span id="remaining">' + remaining() + '</span>s</div>'
-      : '') +
-    heading(label, e.title) +
-    '<p>' +
-    e.story +
-    '</p>'
-  if (talk) {
-    body +=
-      '<div class="votes">' +
-      s.votes.map((v, i) => voteRow(i, v)).join('') +
-      '</div><p class="hint">Agree by switching to the same answer. At zero, ' +
-      (s.type === 'end' ? 'the last option applies' : name(s.active) + '’s choice wins') +
-      ' (−9 bond).</p>'
-    if (s.offer)
-      body +=
-        '<div class="alert">' +
-        name(s.offer.id) +
-        ' offers ₹10k from their wallet if you both go with their pick.</div>'
-  } else {
-    body +=
-      balances() +
-      '<p class="hint">' +
-      (personal
-        ? 'Your wallet holds ' + cash(mine().wallet) + '. A hidden purchase costs 6 bond when it surfaces.'
-        : s.type === 'match'
-          ? 'Match to earn ₹20k and 10 bond. No negotiation.'
-          : s.type === 'end'
-            ? s.chapter === 4
-              ? 'Choose your retirement together. If time runs out, you pick the last option.'
-              : 'Vote together. If you still disagree after 60 seconds, you stay home.'
-            : 'Vote privately. Matching picks earn +3 bond. Disagree and you have 60 seconds to negotiate.') +
-      '</p>'
-  }
-  body +=
+      ? firstVotes() + stakes()
+      : '<p>' +
+        e.story +
+        '</p>' +
+        balances() +
+        '<p class="hint">' +
+        (personal
+          ? 'Your wallet holds ' + cash(mine().wallet) + '. A hidden purchase costs 6 bond when it surfaces.'
+          : s.type === 'match'
+            ? 'Match to earn ₹20k and 10 bond. There’s no second vote here.'
+            : 'Vote privately. A first-try match earns +3 bond. If you differ, you get one more secret vote.') +
+        '</p>') +
     '<div class="options">' +
     e.options
       .map((o, i) => {
-        const active = talk ? s.votes.includes(i) : choice === i
-        const effects = [
-          o.cash
-            ? (personal && i === 0 ? 'Wallet cost ' : o.cash < 0 ? 'Cost ' : 'Earn ') + cash(Math.abs(o.cash))
-            : '',
-          o.bond ? signed(o.bond) + ' bond' : '',
-          o.income ? amt(o.income) + ' per stop' : '',
-          o.mode ? { stay: 'Stay home', move: 'New home', visit: 'Visit · 2 stops' }[o.mode] : '',
-          o.tag === 'home' ? 'Home upgrade' : o.tag === 'work' ? 'Work' : o.tag === 'pet' ? 'Pet' : '',
-          o.tag && ['fun', 'build', 'trip'].includes(o.tag)
-            ? { trip: 'Travel', fun: 'Date', build: 'Project' }[o.tag]
-            : '',
-        ]
-          .filter(Boolean)
-          .map(
-            (v) => '<em' + (/^(Wallet cost|Cost |Earn )/.test(v) ? ' class="money"' : '') + '>' + v + '</em>',
-          )
-          .join('')
-        const btn = local && talk ? 'div' : 'button'
+        const active = choice === i,
+          tags = effects(o, personal && i === 0)
         return (
-          '<' +
-          btn +
-          ' class="opt ' +
+          '<button type="button" class="opt ' +
           (active ? 'selected' : '') +
-          '" ' +
-          (btn === 'button' ? 'data-act="opt-' + i + '"' : '') +
+          '" aria-pressed="' +
+          active +
+          '" data-act="opt-' +
+          i +
+          '"' +
           (personal && i === 0 && mine().wallet + o.cash < 0 ? ' disabled' : '') +
           '><span class="letter">' +
           String.fromCharCode(65 + i) +
           '</span><div>' +
-          (o.mode ? '<img class="sceneThumb" alt="" src="' + asset(o.city + '.webp') + '">' : '') +
-          o.text +
-          (effects ? '<small>' + effects + '</small>' : '') +
+          thumb(destination(o)) +
+          esc(o.text) +
+          (tags ? '<small>' + tags + '</small>' : '') +
           '</div>' +
-          (talk && local
-            ? '<div class="localVotes">' +
-              s.players
-                .map((p, j) =>
-                  B(
-                    'agree-' + j + '-' + i,
-                    img(p.avatar),
-                    s.votes[j] === i ? 'yes' : '',
-                    'aria-label="' + name(j) + ' picks ' + i + '"',
-                  ),
-                )
-                .join('') +
-              '</div>'
+          (talk && s.initial.includes(i)
+            ? '<span class="backer">' + img(s.players[s.initial.indexOf(i)].avatar) + '</span>'
             : active
               ? I('check')
               : '') +
-          '</' +
-          btn +
-          '>'
+          '</button>'
         )
       })
       .join('') +
-    '</div>'
-  if (talk) {
-    const powers = (i) =>
-      '<div class="powers">' +
-      (local ? name(i) : '') +
-      (s.players[i].extend ? smallLink('extend-' + i, 'timer', '+30s') : '') +
-      (s.players[i].favour && !s.offer && s.players[i].wallet >= 10
-        ? smallLink('favour-' + i, 'gift', 'Offer ₹10k')
-        : '') +
-      '</div>'
-    body += local
-      ? '<p class="hint">Tap a portrait beside an option to change that player’s vote.</p>' +
-        powers(0) +
-        powers(1)
-      : powers(me) +
-        '<div id="chats">' +
-        s.chat.map((m) => '<p><b>' + name(m.id) + '</b> ' + esc(m.text) + '</p>').join('') +
-        '</div><form id="chat"><input id="message" placeholder="Make your case…" aria-label="Chat message" maxlength="120" autocomplete="off"><button aria-label="Send">' +
-        I('send') +
-        '</button></form>'
-  } else
-    body += B(
+    '</div>' +
+    B(
       'lock',
-      I(personal ? 'shopping-bag' : 'lock') + (personal ? 'Confirm choice' : 'Lock in vote'),
+      I(personal ? 'shopping-bag' : 'lock') +
+        (personal ? 'Confirm choice' : talk ? 'Lock in final answer' : 'Lock in vote'),
       'pixel primary',
       choice === null ? 'disabled' : '',
     )
-  return body
+  )
 }
 function goalsList(p) {
   return p.goals
@@ -870,7 +1024,7 @@ function goalsList(p) {
         '<div><b>' +
         goals[i][0] +
         '</b><p>' +
-        goals[i][1] +
+        target(s, i).text +
         '</p></div><strong>' +
         v +
         '/' +
@@ -892,9 +1046,9 @@ function finish() {
     heading(
       s.loss ? 'Game over' : 'Retired together',
       s.loss ||
-        (s.counts.trip >= 4
+        (new Set(s.places).size >= (s.mode === 'quick' ? 5 : 9)
           ? 'The backpackers'
-          : s.bank >= 400
+          : s.bank >= (s.mode === 'quick' ? 250 : 600)
             ? 'The power couple'
             : s.bond >= 85
               ? 'Still got it'
@@ -909,7 +1063,11 @@ function finish() {
     ' years together</p>' +
     balances() +
     row('First-vote compatibility', percent(s) === null ? '—' : percent(s) + '%') +
-    row('Places lived in or visited', journey()) +
+    row('Second votes that ended in a deal', s.counts.deal) +
+    row('Cities', new Set(s.places).size + ' of ' + cities.length) +
+    '<p class="route">' +
+    journey() +
+    '</p>' +
     row('Travel memories', s.counts.trip) +
     row('Projects backed', s.counts.build) +
     row('Dates', s.counts.fun) +
@@ -957,7 +1115,7 @@ function info(a) {
               .map(
                 (h) =>
                   '<article><small>' +
-                  placeName(h.city ?? h.chapter) +
+                  placeName(h.city) +
                   ' · Age ' +
                   h.age +
                   ' · ' +
@@ -965,7 +1123,7 @@ function info(a) {
                   '</small><b>' +
                   h.title +
                   '</b>' +
-                  h.text +
+                  esc(h.text) +
                   '<p>' +
                   amt(h.cash + h.payday) +
                   ' · ' +
@@ -978,44 +1136,48 @@ function info(a) {
           : '<p>Take your first spin to start filling your journal.</p>'),
     )
 
-  if (a === 'map')
+  if (a === 'map') {
+    const been = [...new Set(s.places)],
+      work = s.raise ? cities[s.base].job + ' · ' + placeName(s.base) : ''
     pane(
-      heading('Chapter ' + (s.chapter + 1) + ' · ' + chapters[s.chapter][1], 'Your journey') +
+      heading(
+        modes[s.mode].name +
+          ' · Chapter ' +
+          (s.chapter + 1) +
+          ' of ' +
+          chapters(s).length +
+          ' · ' +
+          chapters(s)[s.chapter][0],
+        'Your journey',
+      ) +
         '<p>' +
         journey() +
         '</p>' +
-        (s.raise ? row(jobs[s.base] + ' · ' + placeName(s.base), amt(s.raise) + ' per stop') : '') +
+        (work ? row(work, amt(s.raise) + ' per stop') : '') +
         '<p>' +
-        (s.chapter < 4
-          ? 'At the next star, move for work, visit for two stops or stay home. A new job replaces your previous city bonus.'
-          : 'The next star is retirement. Complete as many private goals as you can.') +
-        '</p>' +
-        chapters
-          .map(
-            ([city], i) =>
-              '<div class="maprow"><img src="' +
-              asset(i + '.webp') +
-              '" alt=""><span>' +
-              city +
-              '<small>' +
-              ((s.base ?? s.chapter) === i
-                ? 'Home base'
-                : current() === i
-                  ? 'Visiting'
-                  : s.places?.includes(i)
-                    ? 'Visited'
-                    : 'Possible destination') +
-              '</small></span></div>',
+        (lastChapter(s)
+          ? 'The next star is retirement. Finish as many private goals as you can.'
+          : 'Departures stops, surprises and the star at the end of the chapter can all move you. Where to? That depends on where you land and what you choose.') +
+        '</p><h3>' +
+        been.length +
+        ' of ' +
+        cities.length +
+        ' places</h3><div class="cityGrid still">' +
+        been
+          .map((i) =>
+            tile(i, i === s.base ? 'Home base' : i === s.city ? 'Visiting now' : 'Been there', 'disabled'),
           )
-          .join(''),
+          .join('') +
+        '</div>',
     )
+  }
   if (a === 'stats')
     pane(
       heading('Household', 'Shared account') +
         balances() +
         s.players.map((p, i) => row(name(i) + ' · ' + cast[p.avatar][1], amt(cast[p.avatar][3]))).join('') +
         row('Living expenses', '−₹36k') +
-        (s.raise ? row(jobs[s.base] + ' · ' + placeName(s.base), amt(s.raise)) : '') +
+        (s.raise ? row(cities[s.base].job + ' · ' + placeName(s.base), amt(s.raise)) : '') +
         row(
           'Other income / costs',
           amt(s.income + 36 - (s.raise || 0) - s.players.reduce((n, p) => n + cast[p.avatar][3], 0)),
@@ -1045,6 +1207,8 @@ setInterval(() => {
   if (s?.phase !== 'talk') return
   if ($('remaining')) $('remaining').textContent = remaining()
   if (local && expire(local)) {
+    gate = false
+    me = s.active
     put('local', s)
     render()
   } else if (!local && !remaining()) poll()
@@ -1100,8 +1264,18 @@ async function click(a) {
   if (k === 'cam') return viewControl(v)
   if (k === 'explore') return explore()
   if (k === 'city') {
-    preview = (preview + (v === 'next' ? 1 : 4)) % 5
+    preview = (preview + (v === 'next' ? 1 : cities.length - 1)) % cities.length
     return explore()
+  }
+  if (k === 'cities') return atlas()
+  if (k === 'visit') {
+    preview = +v
+    close()
+    return explore()
+  }
+  if (k === 'length') {
+    length = v
+    return setup(w)
   }
   if (k === 'resume') return resume()
   if (k === 'exit' || k === 'finish') {
@@ -1111,7 +1285,7 @@ async function click(a) {
     }
     return home()
   }
-  if (k === 'create' || k === 'local') return setup(k)
+  if (k === 'create' || k === 'local') return chooseLength(k)
   if (k === 'join') {
     code = ''
     return askCode()
@@ -1126,13 +1300,20 @@ async function click(a) {
   }
   if (k === 'recap') {
     const lines = [
-      'Jodi',
+      'Jodi · ' + modes[s.mode].name,
       s.players.map((p) => p.name).join(' & ') + ' · ' + (s.loss || 'Retired together at 65'),
       s.age - 21 + ' years together · ' + s.history.length + ' stops',
       journey(),
       'Joint account ' + cash(s.bank) + ' · Bond ' + s.bond + '/100',
       'First-vote compatibility ' + (percent(s) === null ? '—' : percent(s) + '%'),
-      s.counts.trip + ' travel memories · ' + s.counts.fun + ' dates · ' + s.counts.build + ' projects',
+      new Set(s.places).size +
+        ' cities · ' +
+        s.counts.trip +
+        ' travel memories · ' +
+        s.counts.fun +
+        ' dates · ' +
+        s.counts.build +
+        ' projects',
       ...s.players.map(
         (p) =>
           p.name +
@@ -1155,15 +1336,12 @@ async function click(a) {
   }
   if (k === 'spin' || k === 'next') return action(k)
   if (k === 'opt') {
-    if (s.phase === 'talk') return action('choose', { choice: +v })
     choice = +v
     render()
     return
   }
   if (k === 'lock' && choice !== null) return action('choose', { choice })
-  if (k === 'agree') return action('choose', { choice: +w }, +v)
-  if (k === 'extend' || k === 'favour') return action(k, {}, +v)
-  if (k === 'tile') return legend(routes[s?.chapter ?? 0][+v])
+  if (k === 'tile') return legend((s?.route || demo)[+v])
   if (k === 'goals' && local) {
     modal = 'goals'
     return pane(
@@ -1195,13 +1373,6 @@ document.addEventListener('submit', (e) => {
     if (e.target.id === 'join') {
       code = $('code').value.trim().toUpperCase()
       await peek()
-    }
-    if (e.target.id === 'chat') {
-      const text = $('message').value.trim()
-      if (text) {
-        $('message').value = ''
-        await action('chat', { text })
-      }
     }
   })
 })

@@ -51,9 +51,9 @@ export async function room(b) {
     if (b.action === 'peek') {
       const r = JSON.parse(old)
       if (r.game.phase !== 'lobby') throw Error('This room is full. Use the original browser to resume.')
-      return { host: r.game.players[0].avatar }
+      return { host: r.game.players[0].avatar, mode: r.game.mode || 'full' }
     }
-    const r = old ? JSON.parse(old) : { keys: [token()], game: create(b.profile), rev: 0 }
+    const r = old ? JSON.parse(old) : { keys: [token()], game: create(b.profile, b.mode), rev: 0 }
     let id = 0,
       changed = true
     if (b.action === 'join') {
