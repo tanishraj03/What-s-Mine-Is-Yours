@@ -1,13 +1,21 @@
 // Money values are in thousands of rupees. A turn represents a slice of life.
 export const cast = [
-  ['Kabir', 'Music producer', 'Earn ₹15k for every date or adventure you choose together.', 26, 'fun'],
-  ['Maya', 'Photographer', 'Earn ₹16k every time you make a memory.', 25, 'trip'],
+  ['Kabir', 'Music producer', 'Earn ₹15k on each Date or Travel choice.', 26, 'fun'],
+  ['Maya', 'Photographer', 'Earn ₹16k whenever you choose a travel memory.', 25, 'trip'],
   ['Arjun', 'Founder', 'New investments add ₹5k to every future payday.', 22, 'build'],
   ['Zoya', 'Tattoo artist', 'Your personal buys cost half. Each lifts your bond by 4.', 29, 'treat'],
   ['Dev', 'Developer', 'Start with ₹30k extra in the joint account.', 31, 'start'],
-  ['Meera', 'Doctor', 'Soften each bond loss by 3 points.', 28, 'heal'],
+  ['Meera', 'Doctor', 'Reduce every bond penalty by up to 3 points.', 28, 'heal'],
   ['Kai', 'Surf coach', 'Add 5 bond points for every new travel memory.', 24, 'trip'],
-  ['Tara', 'Baker', 'Earn ₹8k for the household each time you agree straight away.', 26, 'sync'],
+  ['Tara', 'Baker', 'Add ₹8k to the joint account for each first-vote match.', 26, 'sync'],
+  ['Veer', 'Stunt coordinator', 'Turn every surprise on a lightning stop into an extra ₹18k.', 24, 'chance'],
+  ['Noor', 'Illustrator', 'Dates earn an extra 5 bond points.', 27, 'fun'],
+  ['Sid', 'Architect', 'Get ₹25k back when you choose a home upgrade.', 29, 'home'],
+  ['Ira', 'Game designer', 'Each successful matching game earns an extra ₹24k.', 28, 'match'],
+  ['Neel', 'Wildlife guide', 'Save up to ₹18k on each move or short visit.', 25, 'move'],
+  ['Riya', 'Mediator', 'Recover 5 bond whenever you reach a compromise in negotiation.', 26, 'talk'],
+  ['Adi', 'Financial planner', 'Put ₹6k in your private wallet per stop instead of ₹3k.', 30, 'wallet'],
+  ['Nila', 'Stylist', 'Earn ₹15k whenever either player skips a personal purchase.', 27, 'treat'],
 ]
 export const chapters = [
   ['Bengaluru', 'Figuring it out', 21, 25],
@@ -26,7 +34,7 @@ export const types = {
   match: ['Same wavelength', 'brain', '#8edfff'],
   end: ['Milestone', 'star', '#ffe484'],
 }
-export const routes = ['cblhcpsclbm', 'blhscpmcbhl', 'pscbhmblcsh', 'lcmbshcplbh', 'mhbcplschbl'].map((r) => [
+export const routes = ['cblhcpsclbm', 'blhcspmcbhl', 'clbhpmblcsh', 'lchbsmcplbh', 'bhclpmschbl'].map((r) => [
   'start',
   ...[...r].map(
     (ch) => ({ c: 'choice', b: 'build', l: 'love', h: 'choice', p: 'chance', s: 'secret', m: 'match' })[ch],
@@ -91,7 +99,7 @@ export const events = {
     card(
       'The old scooter',
       'Your scooter has broken down again, this time in the rain.',
-      o('Buy an electric bike', -72, 8, 'home', 4),
+      o('Buy an electric bike', -72, 8, '', 4),
       o('Fix it one more time', -9, -2),
       o('Sell it and take the bus', 18, -7),
     ),
@@ -331,9 +339,160 @@ export const localStories = [
   ),
   card(
     'Across Lake Pichola',
-    'The boatman remembers you from your first visit to Udaipur. He knows a quiet spot to watch the sun go down.',
+    'A boatman waves you over at the edge of Lake Pichola. He knows a quiet spot to watch the sun go down.',
     o('Charter a sunset boat', -14, 9, 'trip'),
     o('Join the shared ride', -3, 5, 'fun'),
     o('Walk the ghats together', 0, 3, 'fun'),
   ),
 ]
+
+export const jobs = ['Design studio', 'Surf camp', 'Film crew', 'Tea estate', 'Wedding planning']
+export const destinations = [
+  ['Bengaluru', 'Take a design job in Indiranagar', 'Play an open mic on Church Street', 55, 8, 14],
+  ['Mulki', 'Run a riverside surf camp', 'Learn to surf for a week', 36, 5, 18],
+  ['Mumbai', 'Join a film crew in Bandra', 'Spend a weekend at a film festival', 80, 12, 24],
+  ['Munnar', 'Manage a tea estate', 'Hike through the tea gardens', 42, 6, 12],
+  ['Udaipur', 'Plan weddings by Lake Pichola', 'Try a miniature painting workshop', 60, 9, 17],
+]
+export const placeName = (i) => destinations[i][0]
+export function opportunity(home, job, trip, currentRaise = 0) {
+  const [workCity, work, , , raise] = destinations[job],
+    [tripCity, , activity, , , fare] = destinations[trip]
+  const move = {
+    ...o(work + ' · ' + workCity, -destinations[job][3], 3, 'work', raise - currentRaise),
+    city: job,
+    mode: 'move',
+    raise,
+  }
+  const visit = { ...o(activity + ' · ' + tripCity, -fare, 9, 'trip'), city: trip, mode: 'visit' }
+  const stay = { ...o('Stay in ' + placeName(home), 0, 2), city: home, mode: 'stay' }
+  return card(
+    'Where to next?',
+    'A job in ' +
+      workCity +
+      ' would mean moving home. Or visit ' +
+      tripCity +
+      ' for two stops and come back to ' +
+      placeName(home) +
+      '.',
+    move,
+    visit,
+    stay,
+  )
+}
+export const localExtras = [
+  card(
+    'A Sunday at Cubbon Park',
+    'A book club needs a pair of hosts. You had planned to spend the morning doing absolutely nothing.',
+    o('Host and meet new people', -3, 7, 'fun'),
+    o('Run a paid workshop', 12, -2, 'work'),
+    o('Read under the trees', 0, 3),
+  ),
+  card(
+    'A board of your own',
+    'The family surf shop in Mulki is letting go of two handmade longboards.',
+    o('Buy the pair', -48, 13, 'fun'),
+    o('Rent and paddle out', -4, 7, 'fun'),
+    o('Help out at the shop', 8, 1, 'work'),
+  ),
+  card(
+    'Rain over Bandra',
+    'The last train home is cancelled. A tiny jazz bar is still open.',
+    o('Stay for the last set', -7, 9, 'fun'),
+    o('Share a taxi', -2, 3),
+    o('Wait it out at the station', 0, -2),
+  ),
+  card(
+    'A view above the clouds',
+    'A guesthouse in Munnar will trade two nights for help fixing the place up.',
+    o('Pack your bags', -8, 9, 'trip'),
+    o('Host a tea tasting', 13, -2, 'work'),
+    o('Walk home through the hills', 0, 3),
+  ),
+  card(
+    'The potter’s wheel',
+    'In Udaipur a ceramicist offers you the keys to his studio on Sundays.',
+    o('Sell mugs at the bazaar', -28, 2, 'build', 5),
+    o('Learn to throw clay', -6, 7, 'fun'),
+    o('Buy a cup', -1, 2),
+  ),
+]
+
+// Spins 1 to 4 always land on a shared choice. The first date or work
+// decision on arrival can draw a card unique to the current location.
+export const arrival = {
+  love: [
+    card(
+      'Last train from MG Road',
+      'The encore just started. The last metro leaves in ten minutes.',
+      o('Stay and split a cab', -2, 6, 'fun'),
+      o('Run for the metro', 0, 2),
+      o('Work the merch table', 5, -1, 'work'),
+    ),
+    card(
+      'Sunrise on the Shambhavi',
+      'A friend has a spare canoe and a very early alarm.',
+      o('Pack breakfast and paddle', -2, 8, 'fun'),
+      o('Meet them for dosa', -1, 4, 'fun'),
+      o('Cover a morning surf lesson', 6, -2, 'work'),
+    ),
+    card(
+      'The matinee',
+      'Two balcony seats just opened up at a single-screen cinema in Bandra. You both have deadlines.',
+      o('Call it an early weekend', -4, 8, 'fun'),
+      o('Catch a late show', -2, 4, 'fun'),
+      o('Take the overtime', 9, -3, 'work'),
+    ),
+    card(
+      'A break in the mist',
+      'For the first time all week, you can see the hills beyond Munnar.',
+      o('Hire a jeep to Top Station', -6, 9, 'fun'),
+      o('Walk to a tea stall', -1, 5, 'fun'),
+      o('Photograph a homestay', 10, -2, 'work'),
+    ),
+    card(
+      'Dinner over the lake',
+      'A rooftop restaurant in Udaipur has a cancellation just before sunset.',
+      o('Take the window table', -6, 8, 'fun'),
+      o('Share kachoris on the ghat', -1, 5, 'fun'),
+      o('Pick up a catering shift', 7, -2, 'work'),
+    ),
+  ],
+  build: [
+    card(
+      'A Church Street pop-up',
+      'A bookstore in Bengaluru offers you its empty upstairs room on weekends.',
+      o('Set up a listening room', -28, 5, 'build', 4),
+      o('Host a one-off gig', 8, 1, 'work'),
+      o('Keep Sundays free', 0, 3),
+    ),
+    card(
+      'Wax and repairs',
+      'The Mulki surf school needs someone to fix the boards that come back dinged.',
+      o('Buy a repair kit', -26, 3, 'build', 5),
+      o('Help for the weekend', 10, 0, 'work'),
+      o('Spend the day in the water', -3, 6, 'fun'),
+    ),
+    card(
+      'A Bandra edit suite',
+      'A Mumbai film editor is moving abroad. She offers you her equipment and two clients.',
+      o('Buy the setup', -64, 1, 'build', 9),
+      o('Rent it for a pilot', -9, 2, 'build', 2),
+      o('Pass on the lease', 0, 3),
+    ),
+    card(
+      'A spare room in Munnar',
+      'A tea estate needs a place to host visitors during picking season.',
+      o('Furnish a guest room', -38, 1, 'build', 6),
+      o('Guide a weekend tour', 12, -1, 'work'),
+      o('Keep the room for family', 0, 5),
+    ),
+    card(
+      'The guest list',
+      'An Udaipur planner needs someone to ferry guests between the hotels and Lake Pichola.',
+      o('Lease a minibus', -52, -2, 'build', 9),
+      o('Manage the guest list', 16, -1, 'work'),
+      o('Decline the contract', 0, 2),
+    ),
+  ],
+}

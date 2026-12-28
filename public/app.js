@@ -1,3 +1,5 @@
+import { display, showPerson, walk, viewControl } from './view.js'
+import { placeName, jobs } from './deck.js'
 import icons from './icons.js'
 import qr from './qr.js'
 import { cast, chapters, goals, routes, types } from './deck.js'
@@ -12,7 +14,7 @@ const I = (n) =>
   icons[n] +
   '</svg>'
 const asset = (k) => window.offlineAssets?.[k] || 'assets/' + k
-const img = (i) => '<img class="face" alt="' + cast[i][0] + '" src="' + asset('cast' + i + '.webp') + '">'
+const img = (i) => '<img class="face" alt="' + cast[i][0] + '" src="' + asset('face' + i + '.webp') + '">'
 const heart = '<img class="heart" alt="" src="' + asset('heart.svg') + '">'
 const cash = (n) => '₹' + (n * 1000).toLocaleString('en-IN')
 const amt = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + '₹' + Math.abs(n) + 'k'
@@ -91,21 +93,59 @@ function tools() {
     '</div>'
   )
 }
-const stars = '<span class="spark"></span>'
-const landscape = () =>
-  '<div class="cover"></div><div class="fireflies">' +
-  Array.from(
-    { length: 24 },
-    (_, i) =>
-      '<i style="left:' +
-      ((i * 43 + 27) % 100) +
-      '%;top:' +
-      ((i * 71 + 42) % 95) +
-      '%;animation-delay:-' +
-      i * 0.44 +
-      's"></i>',
-  ).join('') +
+
+let preview = 0
+const landscape = () => '<div class="wash"></div>'
+const cameraControls = () =>
+  '<div class="cameras">' +
+  icon('cam-plus', 'plus', 'Zoom in') +
+  B('cam-minus', '−', 'tool', 'title="Zoom out" aria-label="Zoom out"') +
+  icon('cam-turn', 'rotate-cw', 'Rotate city') +
+  icon('cam-all', 'maximize', 'Fit whole city') +
+  (screen === 'board' ? icon('cam-follow', 'target', 'Find your players') : '') +
+  icon('cam-reset', 'refresh-cw', 'Reset camera') +
   '</div>'
+const current = () => s?.city ?? s?.chapter ?? preview
+const journey = () =>
+  (s.places || chapters.slice(0, s.chapter + 1).map((_, i) => i)).map(placeName).join(' → ')
+const tips = {
+  start:
+    'Both characters start here. Spin to move one to four stops together. The two of you take turns spinning.',
+  choice:
+    'Make a joint decision. Lock in your own vote first. If your choices differ, you have 60 seconds to agree.',
+  love: 'Make time for each other or save the money. Choices marked Date count towards your personal goals.',
+  build:
+    'Back a project, take a job or invest in a home. Income changes apply to the next payday and every one after it.',
+  chance:
+    'A surprise happens to both of you. Its effects apply automatically and neither player has to vote.',
+  secret:
+    'Only the spinner chooses. Spend from your own wallet, skip the purchase or use joint funds secretly. A hidden purchase costs 6 bond two turns later or at retirement.',
+  match:
+    'Choose what you think your partner will pick. Matching answers earn ₹20,000 and 10 bond. There is no negotiation on this stop.',
+  end: 'Choose your next home together. You can relocate for work, return after a short visit, or stay. A split vote at timeout keeps you home. In the final chapter this is your retirement decision.',
+}
+const navCity = () =>
+  '<div class="travelbar">' +
+  icon('city-back', 'chevron-left', 'Previous city') +
+  '<div><small>' +
+  (preview ? 'Explore India' : 'Starting city') +
+  '</small><strong>' +
+  placeName(preview) +
+  '</strong></div>' +
+  icon('city-next', 'chevron-right', 'Next city') +
+  '</div>'
+function explore() {
+  screen = 'explore'
+  display({ mode: 'explore', city: preview, chapter: 0, pos: 0, cast: [0, 1] })
+  app.innerHTML =
+    '<div class="exploreNav">' +
+    B('exit', I('arrow-left') + ' Main menu', 'paper') +
+    B('legend', I('map') + ' Board guide', 'paper') +
+    '</div>' +
+    navCity() +
+    cameraControls() +
+    '<div class="dragHelp">Drag to rotate · Select a stop to learn its rules</div>'
+}
 const smallLink = (a, n, t) => B(a, I(n) + t, 'link')
 function home() {
   screen = 'home'
@@ -119,29 +159,34 @@ function home() {
   busy = false
   overlay.innerHTML = ''
   const resumable = (!file && get('session')) || get('local')
+
+  preview = 0
+  display({ mode: 'home', city: 0, chapter: 0, pos: 0, cast: [0, 1] })
   app.innerHTML =
     landscape() +
     tools() +
-    '<section class="start"><div class="titleScreen">' +
-    '<div class="kicker"><i></i> A two-player board game <i></i></div>' +
-    '<h1 aria-label="What’s Mine Is Yours"><span>WHAT\'S MINE</span><span>IS YOURS' +
+    '<section class="menu"><div class="mInner"><div class="intro">' +
+    I('users-round') +
+    ' Two-player board game</div>' +
+    '<h1>Jodi' +
     heart +
-    '</span>' +
-    stars +
-    stars +
-    '</h1>' +
-    '<div class="menuButtons">' +
+    '</h1><h3>Two lives. One bank account.</h3>' +
+    '<p>Start at 21 in Bengaluru. Choose where to work, what to spend and where to call home.</p>' +
+    '<div class="actions">' +
     (resumable ? B('resume', I('rotate-cw') + 'Resume game' + I('chevron-right'), 'pixel mint') : '') +
     (file
-      ? B('local', I('gamepad-2') + 'Play together' + I('chevron-right'), 'pixel primary') +
-        smallLink('help', 'book-open', 'How to play')
+      ? ''
       : B('create', I('plus') + 'Create room' + I('chevron-right'), 'pixel primary') +
-        B('join', I('log-in') + 'Join room' + I('chevron-right'), 'pixel secondary') +
-        smallLink('local', 'gamepad-2', 'Play on one device')) +
-    '</div></div></section>' +
-    '<div class="place">' +
-    I('map-pin') +
-    'Bengaluru, India</div>'
+        B('join', I('log-in') + 'Join room' + I('chevron-right'), 'pixel secondary')) +
+    B('local', I('gamepad-2') + 'Play on one device', file ? 'pixel primary' : 'link') +
+    '</div>' +
+    B('help', I('book-open') + 'How to play', 'readGuide') +
+    '</div></section>' +
+    B(
+      'explore',
+      I('map-pin') + '<span><small>Bengaluru, India</small>Explore the board</span>' + I('arrow-right'),
+      'explore',
+    )
 }
 function pane(content, wide = false) {
   overlay.innerHTML =
@@ -153,20 +198,77 @@ function pane(content, wide = false) {
     '</section></div>'
 }
 const heading = (k, t) => '<div class="eyebrow">' + k + '</div><h2>' + t + '</h2>'
-function help() {
-  modal = 'help'
+
+function legend(t) {
+  modal = 'legend'
+  let keys = t ? [t] : Object.keys(tips)
   pane(
-    heading('How to play', 'One life, two players') +
-      '<div class="instructions"><p><b>01 &nbsp; Pair up.</b> ' +
-      (file
-        ? 'Take turns on this device.'
-        : 'Create a room, choose your character and send the invite. Your partner can join from their own phone or computer.') +
-      ' You share a bank account and a bond meter. Each player has three private goals.</p>' +
-      '<p><b>02 &nbsp; Take turns spinning.</b> Move together from 21 to 65 across five locations. Each stop deposits both salaries minus ₹36k in bills, plus income from projects. You each get ₹3k in your personal wallet.</p>' +
-      '<p><b>03 &nbsp; Vote privately.</b> Matching choices earn +3 bond. Disagree and you have 60 seconds to switch votes, chat or offer ₹10k. At timeout the spinner’s latest vote wins and costs 9 bond. Milestones need both votes or default to the last option.</p>' +
-      '<p><b>04 &nbsp; Watch the special stops.</b> Lightning events resolve automatically. Match answers on a brain tile for ₹20k and +10 bond. Bag tiles are private. A secret joint purchase shows on your statement two turns later and costs 6 bond.</p>' +
-      '<p><b>05 &nbsp; Retire together.</b> If your bond hits zero or your savings can’t cover a negative balance, you both lose. Otherwise, compare completed goals at retirement. First-vote matches determine compatibility.</p></div>' +
-      B('close', 'Got it', 'pixel primary'),
+    heading(t ? 'Board stop' : 'Board guide', t ? types[t][0] : 'Know your stops') +
+      keys
+        .map(
+          (key) =>
+            '<div class="legend"><span style="background:' +
+            types[key][2] +
+            '">' +
+            I(types[key][1]) +
+            '</span><div>' +
+            (t ? '' : '<b>' + types[key][0] + '</b>') +
+            '<p>' +
+            tips[key] +
+            '</p></div></div>',
+        )
+        .join('') +
+      (t ? B('legend', 'All stop types', 'pixel secondary') : '') +
+      B('close', 'Back to board', 'pixel primary'),
+  )
+}
+function help(page = 0) {
+  modal = 'help'
+  const guide = [
+    [
+      'Reach 65 together',
+      'Choose two characters and take turns spinning. Both move one to four stops together. Keep your bond above zero and avoid bankruptcy until retirement. Whoever completes more of their three secret goals wins. Equal scores tie.',
+      'Create a room and share its six-character code. Or take turns on one device.',
+      'users-round',
+    ],
+    [
+      'Follow the path',
+      'The numbers on the ground show your route. Tap any stop for its rules. Drag to rotate, or Shift-drag to pan. On a phone, zoom in to pan. The target finds your pair and the square fits the whole board.',
+      'The first four stars let you choose where to live. Start in Bengaluru, then follow a job, take a two-stop trip or stay home. The last star is retirement.',
+      'map',
+    ],
+    [
+      'Vote in private',
+      'Choose an answer and lock it in. Your partner cannot see it until both votes are in. A first-try match adds 3 bond. If you disagree, you have 60 seconds to switch to the same answer.',
+      'At zero the spinner’s latest pick wins and you lose 9 bond. A milestone uses its last option instead. Each player can add 30 seconds once or offer ₹10,000 from their wallet once.',
+      'timer',
+    ],
+    [
+      'Read your money',
+      'The joint balance belongs to both of you. Every stop pays both salaries minus ₹36,000 in expenses. Your wallet gets ₹3,000 separately, or ₹6,000 if you play as Adi. Income changes start next stop.',
+      'Cost tags show one-time spending. The heart measures your bond out of 100. Zero bond ends the run. Personal savings automatically cover a shortfall if you can afford it.',
+      'wallet',
+    ],
+  ]
+  const [title, body, note, symbol] = guide[page]
+  pane(
+    '<div class="guideArt">' +
+      I(symbol) +
+      '</div>' +
+      heading('How to play · ' + (page + 1) + ' / 4', title) +
+      '<p>' +
+      body +
+      '</p><p class="aside">' +
+      note +
+      '</p><div class="steps">' +
+      (page ? B('help-' + (page - 1), 'Back', 'pixel secondary') : '') +
+      B(
+        page === 3 ? 'close' : 'help-' + (page + 1),
+        page === 3 ? 'Got it' : 'Next ' + I('arrow-right'),
+        'pixel primary',
+      ) +
+      '</div>' +
+      B('legend', 'See all stop types', 'readGuide'),
   )
 }
 function setup(m, blocked = null) {
@@ -177,50 +279,59 @@ function setup(m, blocked = null) {
   modal = 'cast'
   showCast()
 }
+
 function showCast() {
   const [n, job, skill, salary] = cast[avatar]
+  const title =
+    mode === 'local'
+      ? 'Player one'
+      : mode === 'second'
+        ? 'Player two'
+        : mode === 'join'
+          ? 'Join room · ' + esc(code)
+          : 'Create room'
   pane(
-    heading(
-      mode === 'local'
-        ? 'Player one'
-        : mode === 'second'
-          ? 'Player two'
-          : mode === 'join'
-            ? 'Join room · ' + esc(code)
-            : 'Create room',
-      'Choose your character',
-    ) +
+    '<div class="casting">' +
+      heading(title, 'Choose your character') +
+      '<div class="selection"><div class="sheet"><div id="figure"></div><div class="who"><h3>' +
+      n +
+      '</h3><b>' +
+      job +
+      '</b><em>' +
+      cash(salary) +
+      ' / stop</em><p>' +
+      skill +
+      '</p></div></div>' +
       '<div class="roster">' +
       cast
-        .map(([n], i) =>
+        .map(([name, role], i) =>
           B(
             'pick-' + i,
-            img(i) + '<span>' + n + '</span>',
+            img(i) + '<span>' + (host === i ? 'Taken' : name) + '</span>',
             'portrait ' + (avatar === i ? 'selected' : ''),
-            'aria-pressed="' + (avatar === i) + '" ' + (host === i ? 'disabled title="Taken"' : ''),
+            'aria-pressed="' +
+              (avatar === i) +
+              '" aria-label="' +
+              name +
+              ', ' +
+              role +
+              '" ' +
+              (host === i ? 'disabled' : ''),
           ),
         )
         .join('') +
-      '</div>' +
-      '<div class="bio"><b>' +
-      n +
-      ' · ' +
-      job +
-      '</b><small>₹' +
-      salary +
-      'k / turn</small><p>' +
-      skill +
-      '</p></div>' +
+      '</div></div>' +
       '<form id="profile"><label>Player name<input id="nickname" placeholder="' +
       n +
       '" maxlength="15" autocomplete="off" value="' +
       esc(username) +
       '"></label><button class="pixel primary">' +
-      { create: 'Create room', join: 'Join room', local: 'Choose player two', second: 'Start game' }[mode] +
+      { create: 'Create room', join: 'Join room', local: 'Player two', second: 'Start game' }[mode] +
       I('arrow-right') +
-      '</button></form>',
+      '</button></form></div>',
     true,
   )
+  showPerson(avatar)
 }
 function askCode() {
   modal = 'join'
@@ -306,7 +417,7 @@ function startTurn(before) {
           position(s.from + i)
           sound(305 + i * 83)
         },
-        920 + i * 235,
+        750 + i * 420,
       )
     setTimeout(
       () => {
@@ -315,7 +426,7 @@ function startTurn(before) {
           render()
         }
       },
-      1450 + hops * 235,
+      1540 + hops * 420,
     )
   } else if (!anim) render()
 }
@@ -417,72 +528,89 @@ async function poll() {
 }
 setInterval(poll, 1500)
 document.addEventListener('visibilitychange', poll)
-const coords = () =>
-  innerWidth < innerHeight * 0.98 || (innerWidth < 640 && innerHeight > 520)
-    ? [
-        [14, 20],
-        [38, 12],
-        [62, 19],
-        [86, 10],
-        [86, 41],
-        [62, 49],
-        [38, 40],
-        [14, 51],
-        [11, 84],
-        [30, 76],
-        [50, 87],
-        [70, 78],
-        [89, 88],
-      ]
-    : [73, 56, 32, 25, 44, 72, 79, 60, 36, 22, 28, 52, 74].map((y, i) => [6 + (i * 88) / 12, y])
-const at = ([x, y]) => 'left:' + x + '%;top:' + y + '%'
+
 function position(i) {
-  const token = $('token')
-  if (token) token.style.cssText = at(coords()[i])
+  walk(i)
 }
-function route() {
-  const xy = coords(),
-    pos = anim ? s.from : s.pos
-  const p = xy.map((v) => v.join(',')).join(' ')
-  const trail =
-    '<svg class="path" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="' +
-    p +
-    '" stroke="#321f38" stroke-width="9"/><polyline points="' +
-    p +
-    '" stroke="#fff1d2" stroke-width="5"/><polyline points="' +
-    xy
-      .slice(0, pos + 1)
-      .map((v) => v.join(','))
-      .join(' ') +
-    '" stroke="#ffaa4a" stroke-width="5"/></svg>'
+function controls() {
+  const location = placeName(current()),
+    pending = s.visitLeft > 0
+  const info = pending ? 'Visiting · ' + s.visitLeft + ' left' : 'Home base'
+  const can = local || s.active === me
   return (
-    trail +
-    routes[s.chapter]
-      .map((t, i) => {
-        const [label, n, c] = types[t]
-        return B(
-          'tile-' + i,
-          I(pos > i ? 'check' : n),
-          'tile ' + (i === pos ? 'here' : i < pos ? 'past' : ''),
-          'style="' +
-            at(xy[i]) +
-            ';--tile:' +
-            c +
-            '" title="' +
-            label +
-            '" aria-label="Stop ' +
-            i +
-            ' · ' +
-            label +
-            '"',
-        )
-      })
-      .join('') +
-    '<div id="token" style="' +
-    at(xy[pos]) +
-    '">' +
-    s.players.map((p) => img(p.avatar)).join('') +
-    '</div>'
+    '<div class="hud">' +
+    B(
+      'map',
+      I('map-pin') +
+        '<div><small>' +
+        info +
+        '</small><strong>' +
+        location +
+        '</strong></div><span>Age ' +
+        s.age +
+        '</span>',
+      'loc paper',
+    ) +
+    B(
+      'stats',
+      '<div><small>Joint account</small><strong>' +
+        cash(s.bank) +
+        '</strong></div><div><small>Bond</small><strong>' +
+        heart +
+        s.bond +
+        '<sup> /100</sup></strong></div>',
+      'account paper',
+    ) +
+    '<div class="navtools">' +
+    icon('sound', fx ? 'volume-2' : 'volume-x', 'Sound effects') +
+    icon('pause', 'menu', 'Game menu') +
+    '</div></div>' +
+    cameraControls() +
+    '<div class="foot"><div class="shortcuts">' +
+    B('journal', I('book-open') + '<span>Journal</span>', 'paper') +
+    B('goals', I('target') + '<span>Goals</span>', 'paper') +
+    '</div>' +
+    '<div class="spinner"><div class="turnwho">' +
+    img(s.players[s.active].avatar) +
+    '<div><small>' +
+    (can && !local ? 'Your turn' : name(s.active) + '’s turn') +
+    '</small><b>' +
+    (anim ? 'Moving…' : 'Stop ' + s.pos + ' / 12') +
+    '</b></div></div>' +
+    B(
+      'spin',
+      wheel() + (anim ? 'Spin ' + s.roll : can ? 'Spin' : 'Waiting'),
+      'pixel primary',
+      !can || anim || s.phase !== 'spin' ? 'disabled' : '',
+    ) +
+    '</div>' +
+    '<div class="shortcuts">' +
+    B('cam-labels', I('landmark') + '<span>Labels</span>', 'paper') +
+    B('legend', I('circle-help') + '<span>Guide</span>', 'paper') +
+    '</div></div>' +
+    (!anim && s.phase === 'spin'
+      ? '<div class="instruction">' +
+        (s.turn === 0
+          ? can
+            ? 'Spin to move both players 1–4 stops. Tap any stop for its rules.'
+            : 'Waiting for ' + name(s.active) + ' to spin. Tap any stop to learn its rules.'
+          : pending
+            ? 'Visiting ' +
+              location +
+              ' · Return to ' +
+              placeName(s.base) +
+              ' in ' +
+              s.visitLeft +
+              ' stop' +
+              (s.visitLeft === 1 ? '' : 's')
+            : 'Chapter ' +
+              (s.chapter + 1) +
+              ' of 5 · ' +
+              chapters[s.chapter][1] +
+              ' · ' +
+              (local ? 'Shared screen' : 'Room ' + session.code)) +
+        '</div>'
+      : '')
   )
 }
 function wheel() {
@@ -494,80 +622,28 @@ function wheel() {
 }
 function render() {
   if (!s || screen !== 'board') return
-  const ch = chapters[s.chapter],
-    can = local || s.active === me
   const old = $('message'),
     draft = old?.value || '',
     focus = old && document.activeElement === old,
     scroll = $('event')?.scrollTop || 0
-  const pos = anim ? s.from : s.pos
+
+  display({
+    mode: 'board',
+    city: current(),
+    chapter: s.chapter,
+    pos: anim ? s.from : s.pos,
+    cast: s.players.map((p) => p.avatar),
+  })
   app.innerHTML =
-    '<div class="world" style="background-image:url(' +
-    asset(s.chapter + '.webp') +
-    ')"></div><div class="hud">' +
-    B(
-      'stats',
-      '<span class="pair">' +
-        s.players.map((p) => img(p.avatar)).join('') +
-        '</span><div><b>' +
-        cash(s.bank) +
-        '</b><div class="meter">' +
-        heart +
-        '<i><i style="width:' +
-        s.bond +
-        '%"></i></i>' +
-        s.bond +
-        '</div></div>',
-      'balance',
-      'aria-label="Household stats"',
-    ) +
-    B(
-      'map',
-      '<span class="eyebrow">Chapter 0' +
-        (s.chapter + 1) +
-        ' · Age ' +
-        s.age +
-        '</span><strong>' +
-        ch[0] +
-        '</strong><div class="segments">' +
-        Array.from({ length: 12 }, (_, i) => '<i class="' + (i < pos ? 'on' : '') + '"></i>').join('') +
-        '</div>',
-      'chapter',
-    ) +
-    '<div class="tools">' +
-    icon('sound', fx ? 'volume-2' : 'volume-x', fx ? 'Mute sound effects' : 'Enable sound effects') +
-    icon('pause', 'menu', 'Game menu') +
-    '</div></div>' +
-    '<div id="route">' +
-    route() +
-    '</div>' +
-    '<div class="bottom"><div>' +
-    B('journal', I('book-open') + '<span>Journal</span>', 'tool', 'aria-label="Journal"') +
-    B('goals', I('target') + '<span>Goals</span>', 'tool', 'aria-label="Goals"') +
-    '</div>' +
-    '<div class="turn"><div class="turnname">' +
-    img(s.players[s.active].avatar) +
-    (can && !local ? 'Your turn' : name(s.active) + '’s turn') +
-    '</div>' +
-    B(
-      'spin',
-      wheel() + (anim ? 'Spinning' : can ? 'Spin' : 'Waiting…'),
-      'pixel primary',
-      !can || anim || s.phase !== 'spin' ? 'disabled' : '',
-    ) +
-    '</div>' +
-    '<div class="online"><span>' +
-    (local ? 'Pass & play' : 'Playing as ' + name(me)) +
-    '</span><small>' +
-    (local ? 'Two players' : 'Room ' + session.code) +
-    '</small></div></div>' +
+    controls() +
     (!anim && s.phase !== 'spin'
       ? '<div class="shade eventShade"><section id="event" class="dialog" role="dialog">' +
         eventPanel() +
         '</section></div>'
       : '')
+  $('diorama').inert = !!$('event') || !!overlay.firstElementChild
   if ($('event')) {
-    for (const el of app.querySelectorAll('.hud,#route,.bottom')) el.inert = true
+    for (const el of app.querySelectorAll('.hud,.foot,.cameras')) el.inert = true
     $('event').scrollTop = scroll
   }
   if ($('message')) {
@@ -576,14 +652,16 @@ function render() {
     $('chats').scrollTop = $('chats').scrollHeight
   }
 }
+
 function balances() {
   return (
-    '<div class="strip">' +
-    I('wallet') +
+    '<div class="strip"><span>Joint ' +
     cash(s.bank) +
+    '</span><span>' +
     heart +
+    ' Bond ' +
     s.bond +
-    ' / 100 <span>Age ' +
+    '/100</span><span>Age ' +
     s.age +
     '</span></div>'
   )
@@ -619,8 +697,8 @@ function eventPanel() {
       '<div class="outcome">' +
       h.text +
       '</div>' +
-      row('Decision', amt(h.cash)) +
-      row('Net payday', amt(h.payday)) +
+      row('Choice & character bonuses', amt(h.cash)) +
+      row('Pay after living costs', amt(h.payday)) +
       row('Bond', signed(h.bond)) +
       (h.inc ? row('Future income per stop', amt(h.inc)) : '') +
       (h.note ? '<p class="alert">' + esc(h.note) + '</p>' : '') +
@@ -632,7 +710,11 @@ function eventPanel() {
           : s.finished
             ? 'Your life recap'
             : s.pos === 12
-              ? 'Travel to ' + chapters[s.chapter + 1][0]
+              ? s.travel?.mode === 'move'
+                ? 'Move to ' + placeName(s.travel.city)
+                : s.travel?.mode === 'visit'
+                  ? 'Visit ' + placeName(s.travel.city)
+                  : 'Next chapter'
               : 'Continue' + I('arrow-right'),
         'pixel primary',
         s.ready[me] ? 'disabled' : '',
@@ -653,7 +735,7 @@ function eventPanel() {
       heading('Vote locked', 'Waiting for ' + name(1 - me)) +
       '<p>Both choices will be revealed together.</p></div>'
     )
-  let label = talk ? 'Negotiation' : types[s.type][0] + ' · ' + chapters[s.chapter][0]
+  let label = talk ? 'Negotiation' : types[s.type][0] + ' · ' + placeName(current())
   let body =
     (talk
       ? '<div class="clock">' + I('timer') + '<span id="remaining">' + remaining() + '</span>s</div>'
@@ -683,8 +765,10 @@ function eventPanel() {
         : s.type === 'match'
           ? 'Match to earn ₹20k and 10 bond. No negotiation.'
           : s.type === 'end'
-            ? 'Both must agree. Otherwise the last option applies.'
-            : 'Vote privately. Matching picks earn +3 bond.') +
+            ? s.chapter === 4
+              ? 'Choose your retirement together. If time runs out, you pick the last option.'
+              : 'Vote together. If you still disagree after 60 seconds, you stay home.'
+            : 'Vote privately. Matching picks earn +3 bond. Disagree and you have 60 seconds to negotiate.') +
       '</p>'
   }
   body +=
@@ -693,15 +777,22 @@ function eventPanel() {
       .map((o, i) => {
         const active = talk ? s.votes.includes(i) : choice === i
         const effects = [
-          o.cash ? amt(o.cash) : '',
+          o.cash
+            ? (personal && i === 0 ? 'Wallet cost ' : o.cash < 0 ? 'Cost ' : 'Earn ') + cash(Math.abs(o.cash))
+            : '',
           o.bond ? signed(o.bond) + ' bond' : '',
-          o.income ? amt(o.income) + '/turn' : '',
+          o.income ? amt(o.income) + ' per stop' : '',
+          o.mode ? { stay: 'Stay home', move: 'New home', visit: 'Visit · 2 stops' }[o.mode] : '',
+          o.tag === 'home' ? 'Home upgrade' : o.tag === 'work' ? 'Work' : o.tag === 'pet' ? 'Pet' : '',
           o.tag && ['fun', 'build', 'trip'].includes(o.tag)
             ? { trip: 'Travel', fun: 'Date', build: 'Project' }[o.tag]
             : '',
         ]
           .filter(Boolean)
-          .join(' · ')
+          .map(
+            (v) => '<em' + (/^(Wallet cost|Cost |Earn )/.test(v) ? ' class="money"' : '') + '>' + v + '</em>',
+          )
+          .join('')
         const btn = local && talk ? 'div' : 'button'
         return (
           '<' +
@@ -714,6 +805,7 @@ function eventPanel() {
           '><span class="letter">' +
           String.fromCharCode(65 + i) +
           '</span><div>' +
+          (o.mode ? '<img class="sceneThumb" alt="" src="' + asset(o.city + '.webp') + '">' : '') +
           o.text +
           (effects ? '<small>' + effects + '</small>' : '') +
           '</div>' +
@@ -817,6 +909,7 @@ function finish() {
     ' years together</p>' +
     balances() +
     row('First-vote compatibility', percent(s) === null ? '—' : percent(s) + '%') +
+    row('Places lived in or visited', journey()) +
     row('Travel memories', s.counts.trip) +
     row('Projects backed', s.counts.build) +
     row('Dates', s.counts.fun) +
@@ -864,7 +957,7 @@ function info(a) {
               .map(
                 (h) =>
                   '<article><small>' +
-                  chapters[h.chapter][0] +
+                  placeName(h.city ?? h.chapter) +
                   ' · Age ' +
                   h.age +
                   ' · ' +
@@ -884,25 +977,35 @@ function info(a) {
               .join('')
           : '<p>Take your first spin to start filling your journal.</p>'),
     )
+
   if (a === 'map')
     pane(
-      heading('Ages 21 to 65', 'Your journey') +
+      heading('Chapter ' + (s.chapter + 1) + ' · ' + chapters[s.chapter][1], 'Your journey') +
+        '<p>' +
+        journey() +
+        '</p>' +
+        (s.raise ? row(jobs[s.base] + ' · ' + placeName(s.base), amt(s.raise) + ' per stop') : '') +
+        '<p>' +
+        (s.chapter < 4
+          ? 'At the next star, move for work, visit for two stops or stay home. A new job replaces your previous city bonus.'
+          : 'The next star is retirement. Complete as many private goals as you can.') +
+        '</p>' +
         chapters
           .map(
-            ([city, title, min, max], i) =>
-              '<div class="maprow ' +
-              (i === s.chapter ? 'current' : '') +
-              '"><img src="' +
+            ([city], i) =>
+              '<div class="maprow"><img src="' +
               asset(i + '.webp') +
               '" alt=""><span>' +
               city +
               '<small>' +
-              title +
-              '</small></span>' +
-              min +
-              '–' +
-              max +
-              '</div>',
+              ((s.base ?? s.chapter) === i
+                ? 'Home base'
+                : current() === i
+                  ? 'Visiting'
+                  : s.places?.includes(i)
+                    ? 'Visited'
+                    : 'Possible destination') +
+              '</small></span></div>',
           )
           .join(''),
     )
@@ -912,20 +1015,22 @@ function info(a) {
         balances() +
         s.players.map((p, i) => row(name(i) + ' · ' + cast[p.avatar][1], amt(cast[p.avatar][3]))).join('') +
         row('Living expenses', '−₹36k') +
+        (s.raise ? row(jobs[s.base] + ' · ' + placeName(s.base), amt(s.raise)) : '') +
         row(
           'Other income / costs',
-          amt(s.income + 36 - s.players.reduce((n, p) => n + cast[p.avatar][3], 0)),
+          amt(s.income + 36 - (s.raise || 0) - s.players.reduce((n, p) => n + cast[p.avatar][3], 0)),
         ) +
         row('Net per stop', amt(s.income)) +
         row('Compatibility', percent(s) === null ? '—' : percent(s) + '%') +
-        '<p>You each save another ₹3,000 privately per stop.</p>',
+        '<p>Each player saves ₹3,000 per stop in a private wallet. Adi saves ₹6,000.</p><h3>Character perks</h3>' +
+        s.players.map((p, i) => '<p><b>' + name(i) + '</b> · ' + cast[p.avatar][2] + '</p>').join(''),
     )
   if (a === 'pause')
     pane(
       heading(local ? 'Pass & play' : 'Room ' + session.code, 'Game menu') +
         B('close', 'Resume', 'pixel primary') +
         B('help', 'How to play', 'pixel secondary') +
-        B('map', 'View chapters', 'pixel secondary') +
+        B('map', 'Your journey', 'pixel secondary') +
         (document.fullscreenEnabled ? B('full', 'Toggle fullscreen', 'pixel secondary') : '') +
         B('exit', 'Save & exit', 'pixel secondary') +
         '<p class="hint">' +
@@ -989,7 +1094,15 @@ async function click(a) {
     return
   }
   if (k === 'close') return close()
-  if (k === 'help') return help()
+
+  if (k === 'help') return help(+v || 0)
+  if (k === 'legend') return legend()
+  if (k === 'cam') return viewControl(v)
+  if (k === 'explore') return explore()
+  if (k === 'city') {
+    preview = (preview + (v === 'next' ? 1 : 4)) % 5
+    return explore()
+  }
   if (k === 'resume') return resume()
   if (k === 'exit' || k === 'finish') {
     if (k === 'finish') {
@@ -1013,13 +1126,10 @@ async function click(a) {
   }
   if (k === 'recap') {
     const lines = [
-      'What’s Mine Is Yours',
+      'Jodi',
       s.players.map((p) => p.name).join(' & ') + ' · ' + (s.loss || 'Retired together at 65'),
       s.age - 21 + ' years together · ' + s.history.length + ' stops',
-      chapters
-        .slice(0, s.chapter + 1)
-        .map((c) => c[0])
-        .join(' → '),
+      journey(),
       'Joint account ' + cash(s.bank) + ' · Bond ' + s.bond + '/100',
       'First-vote compatibility ' + (percent(s) === null ? '—' : percent(s) + '%'),
       s.counts.trip + ' travel memories · ' + s.counts.fun + ' dates · ' + s.counts.build + ' projects',
@@ -1053,23 +1163,7 @@ async function click(a) {
   if (k === 'lock' && choice !== null) return action('choose', { choice })
   if (k === 'agree') return action('choose', { choice: +w }, +v)
   if (k === 'extend' || k === 'favour') return action(k, {}, +v)
-  if (k === 'tile') {
-    const t = routes[s.chapter][+v]
-    return toast(
-      types[t][0] +
-        ' · ' +
-        {
-          start: 'The beginning of this chapter',
-          choice: 'Vote on a life decision',
-          build: 'Shape your future finances',
-          secret: 'Make a private purchase',
-          chance: 'A surprise for both players',
-          match: 'Guess the same answer for a bonus',
-          love: 'Spend time together',
-          end: 'A decision that needs both votes',
-        }[t],
-    )
-  }
+  if (k === 'tile') return legend(routes[s?.chapter ?? 0][+v])
   if (k === 'goals' && local) {
     modal = 'goals'
     return pane(
@@ -1114,9 +1208,6 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && modal && !busy) close()
 })
-window.addEventListener('resize', () => {
-  if ($('route')) $('route').innerHTML = route()
-})
 document.addEventListener('fullscreenchange', () => {
   for (const b of document.querySelectorAll('.tools [data-act=full]'))
     b.innerHTML = I(document.fullscreenElement ? 'minimize' : 'maximize')
@@ -1124,6 +1215,7 @@ document.addEventListener('fullscreenchange', () => {
 home()
 new MutationObserver(() => {
   app.inert = !!overlay.firstElementChild
+  $('diorama').inert = app.inert || !!$('event') || screen === 'home' || screen === 'lobby'
 }).observe(overlay, { childList: true })
 const invite = new URLSearchParams(location.search).get('room')
 if (invite && !file) {

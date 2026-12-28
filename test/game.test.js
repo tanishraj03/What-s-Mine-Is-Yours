@@ -114,7 +114,9 @@ test('Every character pairing can reach retirement with a full journal', () => {
       assert.equal(s.age, 65)
       assert.equal(s.loss, null)
       assert.equal(s.history.length, s.turn + 1)
-      assert.equal(s.history.filter((h) => events.end.some((e) => e.title === h.title)).length, 5)
+      assert.equal(s.history.filter((h) => h.travel?.mode === 'move').length, 4)
+      assert.equal(s.history.at(-1).title, events.end[4].title)
+      assert.equal(new Set(s.places).size, 5)
     }
 })
 test('Bankruptcy and zero bond end both runs', () => {
@@ -161,3 +163,137 @@ test(
     assert(!JSON.stringify(res).includes(a.token))
   },
 )
+function advance(s, i = 2) {
+  vote(s, 0, i)
+  vote(s, 1, i)
+  send(s, 0, 'next')
+  send(s, 1, 'next')
+}
+function milestone(s) {
+  s.pos = 11
+  send(s, s.active, 'spin')
+  const [job, visit, stay] = s.event.options
+  assert.equal(job.mode, 'move')
+  assert.equal(visit.mode, 'visit')
+  assert.equal(stay.city, s.base)
+  assert.equal(new Set([job.city, visit.city, stay.city]).size, 3)
+  return s.event.options
+}
+test('Bengaluru start, permanent jobs replace the previous bonus, staying preserves it', () => {
+  const s = pair()
+  assert.deepEqual([s.city, s.base, s.raise], [0, 0, 0])
+  s.bank = 2000
+  const pay = s.income
+  for (let i = 0; i < 2; i++) {
+    const [job] = milestone(s)
+    advance(s, 0)
+    assert.deepEqual([s.base, s.city, s.raise, s.income], [job.city, job.city, job.raise, pay + job.raise])
+  }
+  const home = s.base,
+    salary = s.income
+  milestone(s)
+  advance(s)
+  assert.deepEqual([s.base, s.city, s.income], [home, home, salary])
+})
+test('Visits last two resolved stops, then return to the current home and keep the job', () => {
+  const s = pair()
+  s.bank = 2000
+  const [job] = milestone(s)
+  advance(s, 0)
+  const [, trip] = milestone(s)
+  advance(s, 1)
+  assert.deepEqual([s.city, s.base, s.visitLeft], [trip.city, job.city, 2])
+  for (let i = 2; i > 0; i--) {
+    send(s, s.active, 'spin')
+    assert.equal(s.city, trip.city)
+    assert.equal(s.visitLeft, i)
+    if (s.phase === 'vote') {
+      vote(s, 0, 2)
+      vote(s, 1, 2)
+    } else if (s.phase === 'personal') vote(s, s.active, 2)
+    send(s, 1, 'next')
+    assert.equal(s.city, trip.city)
+    send(s, 0, 'next')
+  }
+  assert.equal(s.visitLeft, 0)
+  assert.equal(s.city, job.city)
+  assert.equal(s.raise, job.raise)
+  assert.deepEqual(s.places, [0, job.city, trip.city, job.city])
+})
+test('An unresolved move keeps both players home', () => {
+  const s = pair()
+  milestone(s)
+  vote(s, 0, 0)
+  vote(s, 1, 1)
+  expire(s, 61000)
+  assert.equal(s.travel.mode, 'stay')
+  send(s, 0, 'next')
+  send(s, 1, 'next')
+  assert.deepEqual(s.places, [0])
+})
+test('Every opening roll in every chapter gives a local shared vote', async (t) => {
+  const { localStories, arrival } = await import('../public/deck.js')
+  for (let i = 0; i < 5; i++)
+    for (let ch = 0; ch < 5; ch++)
+      for (let roll = 1; roll <= 4; roll++) {
+        const s = pair()
+        s.chapter = ch
+        s.city = i
+        const mock = t.mock.method(Math, 'random', () => (roll - 0.5) / 4)
+        send(s, 0, 'spin')
+        mock.mock.restore()
+        assert.equal(s.phase, 'vote')
+        assert.equal(s.pos, roll)
+        assert.equal(s.event.title, (s.type === 'choice' ? localStories : arrival[s.type])[i].title)
+      }
+})
+test('New characters apply their advertised bonuses at the correct stop', (t) => {
+  function team(avatar, partner = 4) {
+    const s = create({ avatar })
+    join(s, { avatar: partner })
+    s.bank = 500
+    return s
+  }
+  function prompt(s, type, card, pick = 0) {
+    s.type = type
+    s.event = card
+    s.phase = 'vote'
+    vote(s, 0, pick)
+    vote(s, 1, pick)
+    return s.history.at(-1)
+  }
+  const s = team(8)
+  s.pos = 5
+  const mock = t.mock.method(Math, 'random', () => 0)
+  send(s, 0, 'spin')
+  mock.mock.restore()
+  assert.equal(s.type, 'chance')
+  assert.equal(s.history[0].cash, s.event.options[0].cash + 18)
+  const date = events.choice[3]
+  assert.equal(prompt(team(9), 'choice', date).bond, date.options[0].bond + 3 + 5)
+  const home = events.choice[1]
+  assert.equal(prompt(team(10), 'choice', home).cash, home.options[0].cash + 25)
+  assert.equal(prompt(team(11), 'match', events.match[0]).cash, 44)
+  const movers = team(12)
+  const [job] = milestone(movers)
+  advance(movers, 0)
+  assert.equal(movers.history[0].cash, job.cash + 18)
+  const mediator = team(13)
+  mediator.type = 'choice'
+  mediator.event = home
+  mediator.phase = 'vote'
+  vote(mediator, 0, 0)
+  vote(mediator, 1, 1)
+  vote(mediator, 0, 1)
+  assert.equal(mediator.history[0].bond, home.options[1].bond + 5)
+  const style = team(14, 15)
+  style.type = 'secret'
+  style.event = events.secret[0]
+  style.phase = 'personal'
+  vote(style, 0, 2)
+  assert.equal(style.history[0].cash, 15)
+  assert.deepEqual(
+    style.players.map((p) => p.wallet),
+    [16, 13],
+  )
+})

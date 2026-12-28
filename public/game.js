@@ -1,4 +1,14 @@
-import { cast, events, chapters, routes, goals, localStories } from './deck.js'
+import {
+  cast,
+  events,
+  chapters,
+  routes,
+  goals,
+  localStories,
+  localExtras,
+  arrival,
+  opportunity,
+} from './deck.js'
 const check = (cond, msg = 'That action is no longer available.') => {
   if (!cond) throw new Error(msg)
 }
@@ -24,6 +34,11 @@ export function create(profile) {
     phase: 'lobby',
     turn: 0,
     chapter: 0,
+    city: 0,
+    base: 0,
+    raise: 0,
+    visitLeft: 0,
+    places: [0],
     pos: 0,
     age: 21,
     active: 0,
@@ -56,10 +71,32 @@ export function progress(s, p, i) {
 }
 function draw(s) {
   const t = (s.type = routes[s.chapter][s.pos])
-  if (t === 'choice' && !s.seen['local' + s.chapter]) {
-    s.seen['local' + s.chapter] = true
-    s.event = structuredClone(localStories[s.chapter])
+  if (t === 'end' && s.chapter < 4) {
+    // Prefer places that the pair has not seen. Each offer includes two distinct destinations.
+    const candidates = chapters.map((_, i) => i).filter((i) => i !== s.base)
+    function chooseCity() {
+      const fresh = candidates.filter((i) => !s.places.includes(i))
+      const pool = fresh.length ? fresh : candidates
+      const chosen = pool[pick(pool.length)]
+      candidates.splice(candidates.indexOf(chosen), 1)
+      return chosen
+    }
+    s.event = opportunity(s.base, chooseCity(), chooseCity(), s.raise)
     return
+  }
+  if (s.from === 0 && arrival[t] && !s.seen[t + '@' + s.city]) {
+    s.seen[t + '@' + s.city] = true
+    s.event = structuredClone(arrival[t][s.city])
+    return
+  }
+  if (t === 'choice' && !s.seen['local' + s.chapter + '-' + s.city]) {
+    s.seen['local' + s.chapter + '-' + s.city] = true
+    const times = s.history.filter((h) => h.city === s.city && h.localStory).length
+    if (times < 2) {
+      s.event = structuredClone((times ? localExtras : localStories)[s.city])
+      s.event.localStory = true
+      return
+    }
   }
   const arr = events[t]
   const seen = (s.seen[t] ??= [])
@@ -118,10 +155,18 @@ function settle(s, index, reason) {
   }
   if (['fun', 'trip'].includes(o.tag) && has(s, 0)) cash += 15
   if (o.tag === 'build' && has(s, 2)) inc += 5
+  if (t === 'chance' && has(s, 8)) cash += 18
+  if (o.tag === 'fun' && has(s, 9)) bond += 5
+  if (o.tag === 'home' && has(s, 10)) cash += 25
+  if (t === 'match' && matched && has(s, 11)) cash += 24
+  if ((o.mode === 'move' || o.mode === 'visit') && has(s, 12)) cash += Math.min(18, -o.cash)
+  if (['Compromise', 'Favour accepted'].includes(reason) && has(s, 13)) bond += 5
+  if (t === 'secret' && index === 2 && has(s, 15)) cash += 15
+  if (o.mode) s.travel = { mode: o.mode, city: o.city, raise: o.raise }
   const payday = s.income
   s.bank += cash + payday
   s.income += inc
-  for (const player of s.players) player.wallet += 3
+  for (const player of s.players) player.wallet += player.avatar === 14 ? 6 : 3
   const before = s.bond
   applyBond(s, bond)
   const last = s.chapter === 4 && s.pos === 12
@@ -150,6 +195,9 @@ function settle(s, index, reason) {
   s.finished = !!s.loss || last
   s.history.push({
     chapter: s.chapter,
+    city: s.city,
+    localStory: e.localStory,
+    travel: s.travel,
     age: s.age,
     title,
     text,
@@ -172,6 +220,12 @@ export function expire(s, now = Date.now()) {
   return true
 }
 export function act(s, id, b, now = Date.now()) {
+  // Newly added location fields also work for rooms saved by the original build.
+  s.base ??= s.chapter
+  s.city ??= s.base
+  s.places ??= [s.base]
+  s.raise ??= 0
+  s.visitLeft ??= 0
   const a = s.active,
     me = s.players[id],
     other = 1 - id
@@ -255,7 +309,22 @@ export function act(s, id, b, now = Date.now()) {
           s.phase = 'finish'
           break
         }
+        if (s.visitLeft > 0 && --s.visitLeft === 0) {
+          s.city = s.base
+          s.places.push(s.base)
+        }
         if (s.pos === 12) {
+          const plan = s.travel
+          if (plan?.mode === 'move') {
+            s.base = s.city = plan.city
+            s.raise = plan.raise
+            s.places.push(s.city)
+          } else if (plan?.mode === 'visit') {
+            s.city = plan.city
+            s.visitLeft = 2
+            s.places.push(s.city)
+          }
+          s.travel = null
           s.chapter++
           s.pos = 0
           s.age = chapters[s.chapter][2]
