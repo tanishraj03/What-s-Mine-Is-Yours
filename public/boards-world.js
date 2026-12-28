@@ -438,27 +438,13 @@ const newYork = {
       box(x, 3.5, Z, 0.46, 0.34, 1.9, '#d6a48a')
       box(x, 2.9, Z, 0.36, 0.3, 1.74, '#c58f74')
     }
-    const wire = (x) =>
-      x < 8.8 ? 3.5 - (8.8 - x) * 1.15 : x > 10.8 ? 3.5 - (x - 10.8) * 1.15 : 1.9 + 1.6 * (x - 9.8) ** 2
-    for (const b of [-0.72, 0.72])
-      for (let i = 0; i < 20; i++) {
-        const x = 6.8 + i * 0.3,
-          h = wire(x),
-          n = wire(x + 0.3)
-        box(
-          x + 0.15,
-          (h + n) / 2,
-          Z + b,
-          Math.hypot(0.3, n - h) + 0.03,
-          0.06,
-          0.06,
-          c.chalk,
-          0,
-          0,
-          Math.atan2(n - h, 0.3),
-        )
-        if (h > 1.2) box(x, (h + 1) / 2, Z + b, 0.025, h - 1, 0.025, c.chalk)
-      }
+    const drape = (x) =>
+      x < 8.8 ? 3.55 - (8.8 - x) * 1.14 : x > 10.8 ? 3.55 - (x - 10.8) * 1.14 : 1.75 + 1.8 * (x - 9.8) ** 2
+    for (const b of [-0.72, 0.72]) {
+      const line = Array.from({ length: 21 }, (_, i) => [6.8 + i * 0.3, drape(6.8 + i * 0.3), Z + b])
+      k.wire(line, 0.07, c.chalk)
+      for (const [x, y] of line) if (y > 1.3) k.bar([x, 1.05, Z + b], [x, y, Z + b], 0.03, c.chalk)
+    }
     k.drive(
       'taxi',
       [
@@ -583,16 +569,18 @@ const london = {
     k.cone(-10.4, 5.3, 1, 0.1, 0.5, 0.1, c.gold)
     // The Eye
     w.reserve(2, 3, 1.5)
-    k.at(2, 0, 3, 0.25, 1, () => {
-      k.hoop(0, 2.5, 0, 4.3, 4.3, 4.3, c.chalk)
-      k.hoop(0, 2.5, 0.12, 4.1, 4.1, 4.1, c.chalk)
+    k.turning(2, 2.5, 3, 0.25, 0.12, (e) => {
+      e.hoop(0, 0, 0, 4.3, 4.3, 4.3, c.chalk)
+      e.hoop(0, 0, 0.12, 4.1, 4.1, 4.1, c.chalk)
       for (let i = 0; i < 16; i++) {
         const a = (i * pi) / 8
-        k.ball(Math.sin(a) * 2.2, 2.5 + Math.cos(a) * 2.2, 0.1, 0.3, 0.3, 0.36, '#9ddcf0')
-        if (i < 8) box(0, 2.5, 0, 0.025, 4.2, 0.025, '#dfe8ee', 0, 0, a)
+        e.ball(Math.sin(a) * 2.2, Math.cos(a) * 2.2, 0.1, 0.3, 0.3, 0.36, '#9ddcf0')
+        if (i < 8) e.box(0, 0, 0, 0.025, 4.2, 0.025, '#dfe8ee', 0, 0, a)
       }
-      disc(0, 2.5, 0, 0.36, 0.4, 0.36, c.chalk, pi / 2)
-      for (const a of [-0.32, 0.32]) box(a * 2.2, 1.2, -0.4, 0.14, 2.8, 0.14, c.chalk, 0.12, 0, a * 0.95)
+    })
+    k.at(2, 0, 3, 0.25, 1, () => {
+      disc(0, 2.5, -0.1, 0.36, 0.5, 0.36, c.chalk, pi / 2)
+      for (const a of [-1, 1]) k.bar([a * 0.95, 0, -0.9], [0, 2.5, -0.3], 0.14, c.chalk)
     })
     // Tower Bridge
     w.reserve(9, -3, 1)
@@ -608,9 +596,21 @@ const london = {
       disc(9, -0.2, z, 1.5, 0.9, 1.1, '#c9bfa8')
     }
     for (const b of [-0.4, 0.4]) {
-      box(9 + b, 2.5, -0.95, 0.14, 0.2, 1.7, '#5fa3cf')
-      for (const s of [-1, 1]) box(9 + b, 1.3, -0.95 + s * 1.9, 0.08, 0.12, 1.5, '#5fa3cf', s * 0.75)
+      for (const y of [2.35, 2.75]) k.bar([9 + b, y, -1.9], [9 + b, y, 0], 0.13, '#5fa3cf')
+      // Side spans hang from the towers down to the banks
+      for (const [from, to] of [
+        [-2.25, -4],
+        [0.35, 2.1],
+      ]) {
+        const line = Array.from({ length: 8 }, (_, i) => {
+          const f = i / 7
+          return [9 + b, 0.72 + 1.7 * (1 - f) ** 2, from + (to - from) * f]
+        })
+        k.wire(line, 0.1, '#5fa3cf')
+        for (const [x, y, z] of line) k.bar([x, 0.55, z], [x, y, z], 0.04, c.chalk)
+      }
     }
+    box(9, 0.5, -1, 1.1, 0.16, 6.2, '#7fa9c4')
     // St Paul's
     w.reserve(1.6, -8.4, 2.4)
     box(1.6, 0.8, -8.6, 3.8, 1.6, 1.7, '#ebe4d3')
@@ -773,25 +773,11 @@ const istanbul = {
     }
     const cable = (x) =>
       x < -0.8 ? 3.9 - (-0.8 - x) * 1.18 : x > 4 ? 3.9 - (x - 4) * 1.18 : 1.5 + 2.4 * ((x - 1.6) / 2.4) ** 2
-    for (const s of [-0.5, 0.5])
-      for (let i = 0; i < 23; i++) {
-        const x = -3 + i * 0.4,
-          h = cable(x),
-          n = cable(x + 0.4)
-        box(
-          x + 0.2,
-          (h + n) / 2,
-          -7.6 + s,
-          Math.hypot(0.4, n - h) + 0.03,
-          0.08,
-          0.07,
-          c.red,
-          0,
-          0,
-          Math.atan2(n - h, 0.4),
-        )
-        if (h > 1.3) box(x, (h + 1.15) / 2, -7.6 + s, 0.03, h - 1.15, 0.03, c.chalk)
-      }
+    for (const s of [-0.5, 0.5]) {
+      const line = Array.from({ length: 24 }, (_, i) => [-3 + i * 0.4, cable(-3 + i * 0.4), -7.6 + s])
+      k.wire(line, 0.08, c.red)
+      for (const [x, y, z] of line) if (y > 1.35) k.bar([x, 1.2, z], [x, y, z], 0.035, c.chalk)
+    }
     k.drive(
       'car',
       [
@@ -1097,26 +1083,8 @@ const bali = {
         ],
       ),
     )
-    for (let j = 0; j < 14; j++)
-      k.ball(
-        -13 + j * 2,
-        -0.58,
-        10.6 - ((j - 6.5) / 6.5) ** 2 * 3 + 0.8,
-        2.2,
-        0.16,
-        0.22,
-        '#eafff8',
-        0,
-        (j - 6.5) * -0.05,
-      )
-    for (const [x, z] of [
-      [-6, 11],
-      [2, 11.6],
-      [8, 10.4],
-    ]) {
-      k.ball(x, -0.44, z, 1.1, 0.1, 0.3, pick([c.gold, c.red, c.chalk]), 0, 0.4)
-      k.folk(x, -0.42, z)
-    }
+    k.surf(10, -11, 10)
+    k.surfers([-6, 11, c.gold], [2, 11.6, c.red], [8, 10.4, c.chalk])
     w.traffic(['jeep', '#36a781'], ['rickshaw', c.gold], ['car', c.chalk], ['jeep', '#e2703a'])
     k.boat('sail', 14.6, 8.4, c.gold)
     k.birds(0, 6, 0, 5)
@@ -1380,20 +1348,15 @@ const reykjavik = {
       )
     for (let i = 0; i < 12; i++)
       k.boulder(3.4 + Math.sin(i * 0.52) * 1.85, 0, -1.7 + Math.cos(i * 0.52) * 1.45, 0.3, '#4b5474')
-    // Geyser
-    w.reserve(-8.8, 2.8, 1.2)
-    disc(-8.8, 0.03, 2.8, 1.9, 0.06, 1.7, '#a9b9d6')
-    disc(-8.8, 0.07, 2.8, 1, 0.06, 0.9, '#7fd8ee')
-    for (let i = 0; i < 9; i++)
-      k.leaf(
-        -8.8 + Math.sin(i * 2) * 0.05 * i,
-        0.3 + i * 0.24,
-        2.8,
-        0.22 + i * 0.07,
-        0.36,
-        0.22 + i * 0.07,
-        i > 5 ? '#ffffff' : '#c9f3ff',
-      )
+    // Geyser: quiet for a while, then it goes off
+    w.reserve(-8.8, 2.6, 1.1)
+    disc(-8.8, 0.04, 2.6, 2, 0.08, 1.7, '#8fd0ea')
+    k.herd('ball', Array(9).fill('#e6fbff'), (i, t) => {
+      const go = Math.max(0, Math.sin(t * 0.7)) ** 3
+      return [-8.8 + Math.sin(i * 2.1 + t) * 0.1, 0.1 + i * 0.3 * go, 2.6, (0.16 + i * 0.07) * (0.25 + go)]
+    })
+    k.smoke(-8.8, 0.3, 2.6, { size: 0.5, rise: 2.4 })
+    for (const x of [-0.9, 0.2, 1]) k.smoke(3.3 + x, 0.2, -1.7, { size: 0.4, rise: 1.2, speed: 0.15 })
     w.rows({ gap: 1.8, deep: 1.85, r: 0.84 }, (x, y, z, max) => {
       const h = Math.min(max - 0.3, 0.9 + rnd() * 0.6)
       if (h < 0.6) return
@@ -1847,38 +1810,26 @@ const sydney = {
     w.reserve(-4.8, Z, 1.3)
     w.reserve(3.6, Z, 1.3)
     box(-0.6, 1.1, Z, 13, 0.2, 1.7, '#636e79')
+    const n = 16,
+      rib = (i, low, rise) => [-4.6 + (8 * i) / n, low + Math.sin((i / n) * pi) * rise]
     for (const s of [-0.85, 0.85])
-      for (let i = 0; i < 26; i++) {
-        const at = (t) => [-4.6 + 8 * t, 0.7 + Math.sin(t * pi) * 3.3, 1 + Math.sin(t * pi) * 3.6 + 0.4]
-        const [x, a, b] = at(i / 26),
-          [x2, a2, b2] = at((i + 1) / 26)
-        box(
-          (x + x2) / 2,
-          (a + a2) / 2,
-          Z + s,
-          Math.hypot(x2 - x, a2 - a) + 0.04,
-          0.14,
-          0.13,
-          st,
-          0,
-          0,
-          Math.atan2(a2 - a, x2 - x),
-        )
-        box(
-          (x + x2) / 2,
-          (b + b2) / 2,
-          Z + s,
-          Math.hypot(x2 - x, b2 - b) + 0.04,
-          0.12,
-          0.12,
-          st,
-          0,
-          0,
-          Math.atan2(b2 - b, x2 - x),
-        )
-        box(x, (a + b) / 2, Z + s, 0.05, b - a, 0.06, st)
-        if (a > 1.2) box(x, (a + 1.1) / 2, Z + s, 0.04, a - 1.1, 0.04, st)
+      for (let i = 0; i <= n; i++) {
+        const z = Z + s,
+          [x, a] = rib(i, 0.9, 2.7),
+          [, b] = rib(i, 1.6, 3.1)
+        k.bar([x, a, z], [x, b, z], 0.06, st)
+        if (a > 1.3) k.bar([x, 1.15, z], [x, a, z], 0.045, st)
+        if (i === n) continue
+        const [x2, a2] = rib(i + 1, 0.9, 2.7),
+          [, b2] = rib(i + 1, 1.6, 3.1)
+        k.bar([x, a, z], [x2, a2, z], 0.14, st)
+        k.bar([x, b, z], [x2, b2, z], 0.14, st)
+        k.bar(i < n / 2 ? [x, b, z] : [x, a, z], i < n / 2 ? [x2, a2, z] : [x2, b2, z], 0.05, st)
       }
+    for (let i = 4; i <= n - 4; i += 2) {
+      const [x, b] = rib(i, 1.6, 3.1)
+      k.bar([x, b, Z - 0.85], [x, b, Z + 0.85], 0.07, st)
+    }
     for (const x of [-4.8, 3.6])
       for (const s of [-1.15, 1.15]) {
         k.taper(x, -0.3, Z + s, 0.9, 3, 0.7, '#e3d2b3')
@@ -1906,22 +1857,24 @@ const sydney = {
     )
     // Luna Park wheel
     w.reserve(-9.4, -3.9, 1.3)
-    k.at(-9.4, 0, -3.9, 0.3, 1, () => {
-      k.hoop(0, 1.8, 0, 2.9, 2.9, 2.9, c.red)
+    k.turning(-9.4, 1.8, -3.9, 0.3, 0.3, (e) => {
+      e.hoop(0, 0, 0, 2.9, 2.9, 2.9, c.red)
       for (let i = 0; i < 10; i++) {
         const a = (i * pi) / 5
-        k.ball(
+        e.ball(
           Math.sin(a) * 1.42,
-          1.8 + Math.cos(a) * 1.42,
+          Math.cos(a) * 1.42,
           0,
           0.3,
           0.3,
           0.3,
           [c.gold, '#3fb0d2', c.red, '#b98be0', '#36a781'][i % 5],
         )
-        if (i < 5) box(0, 1.8, 0, 0.03, 2.8, 0.03, c.chalk, 0, 0, a)
+        if (i < 5) e.box(0, 0, 0, 0.03, 2.8, 0.03, c.chalk, 0, 0, a)
       }
-      for (const a of [-0.35, 0.35]) box(a * 1.5, 0.9, -0.14, 0.1, 1.9, 0.1, c.chalk, 0, 0, a * 0.8)
+    })
+    k.at(-9.4, 0, -3.9, 0.3, 1, () => {
+      for (const a of [-0.65, 0.65]) k.bar([a, 0, -0.35], [0, 1.8, -0.12], 0.1, c.chalk)
     })
     w.rows({ gap: 1.85, deep: 1.85, r: 0.86 }, (x, y, z, max) => {
       const city = x > 2.6 && z < 0

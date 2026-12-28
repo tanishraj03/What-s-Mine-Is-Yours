@@ -4,12 +4,15 @@ import {
   departure,
   events,
   goals,
+  kids,
   local,
   modes,
   opportunity,
+  pets,
   placeName,
   regions,
-  stopMix,
+  shared,
+  solo,
 } from './deck.js'
 
 const check = (cond, msg = 'That action is no longer available.') => {
@@ -34,11 +37,20 @@ function spread(list, before) {
   }
   return out
 }
-function newRoute(mode) {
-  const { opening, rest, extra } = stopMix[mode]
-  const size = modes[mode].stops - 1 - opening.length - rest.length
-  const start = shuffle(opening)
-  return ['start', ...start, ...spread([...rest, ...shuffle(extra).slice(0, size)], start.at(-1)), 'end']
+// Every stop in a chapter is a different kind, so each number you can spin leads to something new.
+// Kinds the pair has landed on least are the most likely to be included.
+export function newRoute(mode, landed = {}, first = false) {
+  const chosen = [...shared, ...solo]
+    .map((type) => [type, (landed[type] || 0) + Math.random() * 1.3])
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, modes[mode].stops - 1)
+    .map(([type]) => type)
+  let order = shuffle(chosen)
+  if (first) {
+    const opening = order.filter((t) => shared.includes(t)).slice(0, 4)
+    order = [...opening, ...order.filter((t) => !opening.includes(t))]
+  }
+  return ['start', ...order, 'end']
 }
 function player({ name, avatar }) {
   check(cast[avatar] && Number.isInteger(avatar), 'Pick a character.')
@@ -52,31 +64,42 @@ function player({ name, avatar }) {
     wallet: 10,
   }
 }
+const counters = { fun: 0, trip: 0, sync: 0, build: 0, deal: 0, votes: 0, family: 0, jobs: 0, risk: 0 }
+// Stories this browser has seen in earlier games. It comes from outside, so keep only what looks right.
+const recent = (profile) =>
+  (Array.isArray(profile.recent) ? profile.recent : [])
+    .filter((id) => typeof id === 'string' && /^[a-z]{3,8}[0-9]{1,3}(@[0-9]{1,2})?$/.test(id))
+    .slice(-140)
 export function create(profile, mode = 'full') {
   check(Object.hasOwn(modes, mode), 'Pick a game length.')
+  const start = regions.india[pick(regions.india.length)]
   return {
     mode,
     players: [player(profile)],
     phase: 'lobby',
     turn: 0,
     chapter: 0,
-    city: 0,
-    base: 0,
+    city: start,
+    base: start,
     raise: 0,
     visitLeft: 0,
-    places: [0],
+    places: [start],
     pos: 0,
-    route: newRoute(mode),
+    route: newRoute(mode, {}, true),
     seed: newSeed(),
     age: 21,
     active: 0,
     bank: 50,
     bond: 72,
     income: 0,
-    counts: { fun: 0, trip: 0, sync: 0, build: 0, deal: 0, votes: 0 },
+    counts: { ...counters },
+    // Who and what shares your life, how often you've landed on each kind of stop, and stories told so far
+    life: {},
+    landed: {},
+    told: [],
+    avoid: recent(profile),
     history: [],
     hidden: [],
-    seen: {},
     votes: [null, null],
   }
 }
@@ -86,6 +109,7 @@ export function join(s, profile) {
   const p = player(profile)
   check(s.players[0].name.toLowerCase() !== p.name.toLowerCase(), 'Pick a different player name.')
   s.players.push(p)
+  s.avoid = [...new Set([...s.avoid, ...recent(profile)])]
   s.income = s.players.reduce((v, p) => v + cast[p.avatar][3], -36)
   if (has(s, 4)) s.bank += 30
   s.phase = 'spin'
@@ -98,7 +122,9 @@ export const percent = (s) => (s.counts.votes ? Math.round((100 * s.counts.sync)
 export function target(s, i) {
   const [, text, key, full, quick] = goals[i]
   const n = s.mode === 'quick' ? quick : full
-  return { n, text: text.replace('#', key === 'bank' ? n / 100 : n) }
+  // "project(s)" reads as "project" or "projects" depending on the number
+  const words = text.replace(/\((e?s)\)/g, n === 1 ? '' : '$1')
+  return { n, text: words.replace('#', key === 'bank' ? n / 100 : n) }
 }
 export function progress(s, p, i) {
   const key = goals[i][2]
@@ -116,6 +142,11 @@ export function progress(s, p, i) {
 const oldRoutes = ['cblhcpsclbm', 'blhcspmcbhl', 'clbhpmblcsh', 'lchbsmcplbh', 'bhclpmschbl']
 const oldStops = { c: 'choice', b: 'build', l: 'love', h: 'choice', p: 'chance', s: 'secret', m: 'match' }
 function upgrade(s) {
+  s.counts = { ...counters, ...s.counts }
+  s.life ??= {}
+  s.landed ??= {}
+  s.told ??= []
+  s.avoid ??= []
   if (s.mode) return
   s.mode = 'full'
   s.seed = 0
@@ -133,7 +164,9 @@ function upgrade(s) {
 function atlas(s) {
   const used = [s.city, s.base]
   return (region) => {
-    let pool = regions[region === 'job' ? 'any' : region].filter((i) => !used.includes(i))
+    const free = (list) => list.filter((i) => !used.includes(i))
+    let pool = free(regions[region === 'job' ? 'any' : region])
+    if (!pool.length) pool = free(regions.any)
     if (region === 'job') {
       const affordable = pool.filter((i) => cities[i].cost <= Math.max(60, s.bank * 0.8))
       if (affordable.length) pool = affordable
@@ -145,8 +178,39 @@ function atlas(s) {
     return chosen
   }
 }
+const within = (n, range) => !range || (n >= range[0] && n <= range[1])
+// Is this story possible in the life the two of them have right now?
+export const fits = (s, e) =>
+  within(s.age, e.age) &&
+  (!e.needs || s.life[e.needs]) &&
+  !(e.not && s.life[e.not]) &&
+  (!e.kid || within(s.age - s.life.kidAge, e.kid)) &&
+  e.options.every((o) => o.to !== s.city)
+function choose(s, type) {
+  // Being somewhere new is a good moment for a story that can only happen there.
+  const id = (i) => type + i + '@' + s.city
+  const here = local(s.city, type).filter((_, i) => !s.told.includes(id(i)))
+  if (here.length && Math.random() < (s.city === s.base ? 0.3 : 0.65)) {
+    const e = here[pick(here.length)]
+    return { ...e, id: id(local(s.city, type).indexOf(e)) }
+  }
+  const deck = events[type].filter((e) => fits(s, e)),
+    untold = deck.filter((e) => !s.told.includes(e.id)),
+    fresh = untold.filter((e) => !s.avoid.includes(e.id))
+  // Stories about your own household come up more often than general ones.
+  const pool = (fresh.length ? fresh : untold.length ? untold : deck).flatMap((e) => (e.needs ? [e, e, e] : [e]))
+  return pool[pick(pool.length)]
+}
+const fill = (s, text) =>
+  text
+    .replaceAll('{who}', s.players[s.active].name)
+    .replaceAll('{other}', s.players[1 - s.active].name)
+    .replaceAll('{kid}', s.life.kid)
+    .replaceAll('{pet}', s.life.pet)
+    .replaceAll('{home}', placeName(s.base))
 function draw(s) {
   const t = (s.type = s.route[s.pos])
+  s.landed[t] = (s.landed[t] || 0) + 1
   if (t === 'end' && !lastChapter(s)) {
     s.event = opportunity(s.base, s.raise, atlas(s), Math.random())
     return
@@ -155,31 +219,12 @@ function draw(s) {
     s.event = departure(s.base, s.raise, s.city !== s.base, atlas(s), Math.random())
     return
   }
-  // The first stop of each kind in a new city tells a story from that city.
-  const stories = local(s.city, t),
-    key = t + '@' + s.city,
-    told = Number(s.seen[key] || 0)
-  if (told < stories.length) {
-    s.seen[key] = told + 1
-    s.event = structuredClone(stories[told])
-    return
-  }
-  const deck = events[t].map((_, i) => i).filter((i) => !events[t][i].options.some((o) => o.to === s.city))
-  let seen = (s.seen[t] ??= []),
-    pool = deck.filter((i) => !seen.includes(i))
-  if (!pool.length) {
-    seen = s.seen[t] = []
-    pool = deck
-  }
-  const k = pool[pick(pool.length)]
-  seen.push(k)
-  s.event = structuredClone(events[t][k])
-  if (t === 'secret' && s.players[s.active].avatar === 3)
-    for (const o of s.event.options) o.cash = Math.ceil(o.cash / 2)
-}
-function applyBond(s, n) {
-  if (n < 0 && has(s, 5)) n = Math.min(0, n + 3)
-  s.bond = Math.max(0, Math.min(100, s.bond + n))
+  const { id, title, story, options } = structuredClone(choose(s, t))
+  s.told.push(id)
+  s.event = { id, title: fill(s, title), story: fill(s, story), options }
+  for (const o of options) o.text = fill(s, o.text)
+  if (t !== 'secret') s.event.options = shuffle(options)
+  else if (s.players[s.active].avatar === 3) for (const o of options) o.cash = Math.ceil(o.cash / 2)
 }
 // Surprise destinations are decided here, once the choice is final. Until then nobody can peek.
 function depart(s, o) {
@@ -193,72 +238,107 @@ function depart(s, o) {
     surprise,
   }
 }
+// Things you gain or lose for good: a child, a pet, a home, a business or a new job.
+function household(s, o) {
+  if (o.gives === 'kid') Object.assign(s.life, { kid: kids[pick(kids.length)], kidAge: s.age })
+  else if (o.gives === 'pet') s.life.pet = pets[pick(pets.length)]
+  else if (o.gives) s.life[o.gives] = true
+  if (o.loses) delete s.life[o.loses]
+}
 function settle(s, index, reason) {
   const a = s.active,
     t = s.type,
     e = s.event,
     o = e.options[index],
-    p = s.players[a]
-  let cash = o.cash,
-    bond = o.bond,
-    inc = o.income,
-    title = e.title,
-    text = o.text
+    p = s.players[a],
+    names = (i) => s.players.find((q) => q.avatar === i)?.name
+  let title = e.title,
+    text = o.text,
+    note = ''
+  // Each line of the receipt is [label, cash, bond, income per stop].
+  const choice = ['Your choice', o.cash, o.bond, o.income],
+    lines = [choice]
+  const skill = (i, cash, bond = 0, inc = 0) => has(s, i) && lines.push([names(i) + '’s skill', cash, bond, inc])
   const matched = reason === 'Agreed' || reason === 'In sync'
   depart(s, o)
   if (s.travel?.surprise) {
     const name = placeName(s.travel.city)
-    if (s.travel.mode === 'move') inc += s.travel.raise - s.raise
+    if (s.travel.mode === 'move') choice[3] += s.travel.raise - s.raise
     if (t === 'chance') {
       e.story = e.story.replaceAll('{city}', name)
       text = o.text = text.replaceAll('{city}', name)
     } else text += ' → ' + name
   }
+  let won = true
+  if (o.risk) {
+    s.counts.risk++
+    won = Math.random() < o.risk.chance
+    const side = won ? o.risk.win : o.risk.lose
+    choice[1] += side.cash
+    choice[2] += side.bond
+    choice[3] += side.income
+    text += ' → ' + side.text
+    s.luck = won
+  }
+  if (o.gives || o.loses) {
+    household(s, o)
+    if (o.gives === 'kid') note = 'Say hello to ' + s.life.kid + '!'
+    if (o.gives === 'pet') note = 'You named your new pet ' + s.life.pet + '.'
+  }
+  if (s.travel?.mode === 'move') s.counts.jobs++
+  if (o.job && won) {
+    p.job = o.job
+    s.counts.jobs++
+    note = p.name + ' has a new job: ' + o.job.toLowerCase() + '.'
+  }
+  if (matched && t !== 'match') lines.push(['You agreed first time', 0, 3, 0])
   if (matched) {
     s.counts.sync++
-    bond += 3
-    if (has(s, 7)) cash += 8
+    skill(7, 8)
   }
   if (t === 'match') {
-    text = matched ? o.text : 'Different guesses'
+    text = matched ? 'You both said “' + o.text + '”' : 'You gave different answers'
+    choice[0] = matched ? 'You read each other’s minds' : 'No match'
     if (matched) {
-      cash += 20
-      bond += 7
+      choice[1] += 20
+      choice[2] += 10
     }
   }
+  if (t === 'chance') choice[0] = 'The surprise'
   if (t === 'secret') {
-    title = 'Personal stop'
+    title = 'Secret treat'
     text = 'A little window shopping'
+    choice[0] = 'Whatever happened in there'
     if (index === 0) {
-      p.wallet += cash
-      cash = 0
+      p.wallet += choice[1]
+      choice[1] = 0
     }
-    if (index !== 2 && p.avatar === 3) bond += 4
-    if (index === 1) s.hidden.push({ turn: s.turn, who: p.name, buy: e.title, cost: -cash })
+    if (index !== 2 && p.avatar === 3) choice[2] += 4
+    if (index === 2 && has(s, 15)) choice[1] += 15
+    if (index === 1) s.hidden.push({ turn: s.turn, who: p.name, buy: e.title, cost: -o.cash })
   }
   if (o.tag in s.counts) s.counts[o.tag]++
   if (o.tag === 'trip') {
-    if (has(s, 1)) cash += 16
-    if (has(s, 6)) bond += 5
+    skill(1, 16)
+    skill(6, 0, 5)
   }
-  if (['fun', 'trip'].includes(o.tag) && has(s, 0)) cash += 15
-  if (o.tag === 'build' && has(s, 2)) inc += 5
-  if (t === 'chance' && has(s, 8)) cash += 18
-  if (o.tag === 'fun' && has(s, 9)) bond += 5
-  if (o.tag === 'home' && has(s, 10)) cash += 25
-  if (t === 'match' && matched && has(s, 11)) cash += 24
-  if (s.travel && s.travel.mode !== 'stay' && has(s, 12)) cash += Math.min(18, Math.max(0, -o.cash))
+  if (['fun', 'trip'].includes(o.tag)) skill(0, 15)
+  if (o.tag === 'build') skill(2, 0, 0, 5)
+  if (t === 'chance') skill(8, 18)
+  if (o.tag === 'fun') skill(9, 0, 5)
+  if (o.tag === 'home') skill(10, 25)
+  if (t === 'match' && matched) skill(11, 24)
+  if (s.travel && s.travel.mode !== 'stay' && o.cash < 0) skill(12, Math.min(18, -o.cash))
   if (reason === 'Deal') {
     s.counts.deal++
-    if (has(s, 13)) bond += 5
+    skill(13, 0, 5)
   }
-  if (t === 'secret' && index === 2 && has(s, 15)) cash += 15
-  record(s, { title, text, reason, cash, bond, inc, tag: o.tag })
+  record(s, { title, text, reason, lines, tag: o.tag, note })
 }
 // The second vote failed. Nobody gets what they wanted, and how you failed decides what it costs.
 export const fallout = {
-  held: { text: 'You both dug in', cash: 0, bond: -12 },
-  crossed: { text: 'You both switched, but not to the same answer', cash: -25, bond: 0 },
+  held: { text: 'You both stuck to your own answer', cash: 0, bond: -12 },
+  crossed: { text: 'You both switched, and missed each other', cash: -25, bond: 0 },
   missed: { text: 'One of you switched, but to something new', cash: -12, bond: -6 },
 }
 function noDeal(s) {
@@ -270,34 +350,42 @@ function noDeal(s) {
     s.travel = { mode: 'visit', city, surprise: true }
     note = 'You couldn’t decide, so fate booked a trip for you.'
   }
-  record(s, { title: s.event.title, text, reason: 'No deal', cash, bond, inc: 0, tag: '', note })
+  record(s, { title: s.event.title, text, reason: 'No deal', lines: [['No deal', cash, bond, 0]], tag: '', note })
 }
 export const wear = 5
 // Everything that happens at the end of every stop, whatever the outcome was.
-function record(s, { title, text, reason, cash, bond, inc, tag, note = '' }) {
-  const payday = s.income
+function record(s, { title, text, reason, lines, tag, note = '' }) {
+  const from = { bank: s.bank, bond: s.bond, income: s.income },
+    payday = s.income,
+    sum = (i) => lines.reduce((v, line) => v + (line[i] || 0), 0)
+  const cash = sum(1),
+    inc = sum(3)
+  if (sum(2) < 0 && has(s, 5)) {
+    const eased = Math.min(3, -sum(2))
+    lines.push([s.players.find((p) => p.avatar === 5).name + '’s skill', 0, eased, 0])
+  }
   s.bank += cash + payday
   s.income += inc
   for (const player of s.players) player.wallet += player.avatar === 14 ? 6 : 3
   // Like rent, everyday life takes its share of the bond at every stop.
-  const before = s.bond
-  applyBond(s, bond)
-  s.bond = Math.max(0, s.bond - wear)
+  s.bond = Math.max(0, Math.min(100, s.bond + sum(2)) - wear)
   const last = lastChapter(s) && s.pos === stops(s)
   const expired = s.hidden.filter((h) => last || s.turn - h.turn >= 2)
   s.hidden = s.hidden.filter((h) => !expired.includes(h))
   if (expired.length) {
     note +=
       (note && ' ') +
-      'Bank alert! ' +
-      expired.map((h) => h.who + ' spent ₹' + h.cost + 'k on ' + h.buy.toLowerCase() + '.').join(' ')
-    applyBond(s, -6 * expired.length)
+      'The bank called. ' +
+      expired.map((h) => h.who + ' secretly spent ₹' + h.cost + 'k of your shared money: ' + h.buy.toLowerCase() + '.').join(' ')
+    const cost = has(s, 5) ? 6 * expired.length - 3 : 6 * expired.length
+    lines.push(['A secret came out', 0, -cost, 0])
+    s.bond = Math.max(0, s.bond - cost)
   }
   if (s.bank < 0) {
     const total = s.players.reduce((v, p) => v + p.wallet, 0)
     if (total + s.bank >= 0) {
       let n = -s.bank
-      note += (note && ' ') + 'Emergency transfer of ₹' + n + 'k from personal savings.'
+      note += (note && ' ') + 'You ran out of shared money, so ₹' + n + 'k came from your pocket money.'
       for (const p of s.players) {
         const used = Math.min(p.wallet, n)
         p.wallet -= used
@@ -320,10 +408,12 @@ function record(s, { title, text, reason, cash, bond, inc, tag, note = '' }) {
     cash,
     payday,
     inc,
-    bond: s.bond - before,
+    bond: s.bond - from.bond,
     note,
     tag,
   })
+  // What the result screen adds up, line by line
+  s.receipt = { from, lines, payday, wear }
   s.phase = 'result'
   s.ready = [false, false]
   s.deadline = null
@@ -383,8 +473,9 @@ export function act(s, id, b, now = Date.now()) {
       s.votes = [null, null]
       s.initial = s.second = null
       s.travel = null
+      s.luck = null
       draw(s)
-      if (s.type === 'chance') settle(s, 0, 'Life happens')
+      if (s.type === 'chance') settle(s, 0, 'Surprise')
       else s.phase = s.type === 'secret' ? 'personal' : 'vote'
       break
     }
@@ -393,8 +484,8 @@ export function act(s, id, b, now = Date.now()) {
       check(['vote', 'personal', 'talk'].includes(s.phase) && Number.isInteger(i) && s.event.options[i])
       if (s.phase === 'personal') {
         check(id === a)
-        check(i !== 0 || me.wallet + s.event.options[0].cash >= 0, 'Not enough in your wallet.')
-        settle(s, i, 'Private choice')
+        check(i !== 0 || me.wallet + s.event.options[0].cash >= 0, 'You don’t have enough pocket money for that.')
+        settle(s, i, 'Secret')
         break
       }
       check(s.votes[id] === null, 'Your vote is already locked.')
@@ -433,7 +524,7 @@ export function act(s, id, b, now = Date.now()) {
         s.chapter++
         s.pos = 0
         s.age = chapters(s)[s.chapter][1]
-        s.route = newRoute(s.mode)
+        s.route = newRoute(s.mode, s.landed)
         s.seed = newSeed()
       } else if (moved) {
         // A new city is a new board: the stops still ahead of you get reshuffled too.
@@ -461,7 +552,7 @@ export function act(s, id, b, now = Date.now()) {
 // ballot, future deck order, private purchases or goals to the browser.
 export function view(s, id) {
   upgrade(s)
-  const { hidden, seen, ...visible } = s
+  const { hidden, seen, told, avoid, ...visible } = s
   const out = structuredClone(visible)
   if (s.phase !== 'finish') {
     const p = out.players[1 - id]

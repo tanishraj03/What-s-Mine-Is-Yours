@@ -1,7 +1,9 @@
 // Builds one city board: terrain, a road with its stops, and whatever the city adds on top.
-import { maker, sheet, T } from './kit.js'
+import { maker, sheet, clock, T } from './kit.js'
 import { toolkit, c } from './build.js'
 import { plateau, trace, noise } from './terrain.js'
+import { water } from './water.js'
+import { populate } from './life.js'
 import { types } from './deck.js'
 import icons from './icons.js'
 import india from './boards-india.js'
@@ -75,27 +77,37 @@ export function world(city, route, seed = 0) {
 
   // --- ground ---
   const base = spec.base
-  const plane = new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshLambertMaterial({ color: base.color }))
-  plane.rotation.x = -pi / 2
+  moving.push((t) => (clock.value = t))
+  const sea = base.kind === 'sea'
+  const plane = new T.Mesh(
+    new T.PlaneGeometry(400, 400).rotateX(-pi / 2),
+    sea
+      ? water((x, z) => -land(x, z), {
+          color: base.color,
+          shallow: base.shallow,
+          light: base.marks[0],
+          dark: base.marks[1],
+          foam: night ? '#dfe6ff' : '#ffffff',
+        })
+      : new T.MeshLambertMaterial({ color: base.color }),
+  )
   plane.position.y = -0.62
   plane.receiveShadow = true
   scenery.add(plane)
-  if (base.shallow)
-    plateau(
-      out,
-      (x, z) => land(x, z) + 1.25 + noise(x * 0.7, z * 0.7) * 0.7,
-      -0.6,
-      0,
-      base.shallow,
-      base.shallow,
-    )
   if (river) {
-    plateau(out, (x, z) => river.f(x, z) + 0.5, -0.57, 0, river.color, river.color, [-44, 44, -36, 28], 0.8)
-    for (let i = 0; i < 900; i++) {
-      const x = rnd() * 80 - 40,
-        z = rnd() * 60 - 34
-      if (river.f(x, z) > 0.2) box(x, -0.56, z, 0.3 + rnd() * 0.7, 0.018, 0.05, pick(river.marks))
-    }
+    const wet = sheet()
+    plateau(wet, (x, z) => river.f(x, z) + 0.5, -0.57, 0, river.color, river.color, [-44, 44, -36, 28], 0.8)
+    scenery.add(
+      wet.assemble(
+        water((x, z) => river.f(x, z) + (spec.land(x, z) > 0 ? 0 : 0.5), {
+          color: river.color,
+          light: river.marks[0],
+          dark: river.marks[1],
+          flow: river.flow || [0.05, 0.3],
+          edge: 0.1,
+        }),
+      ),
+    )
   }
   if (spec.beach)
     plateau(out, (x, z) => land(x, z) + 0.42 + noise(x, z) * 0.25, -0.3, 0.4, spec.beach, spec.beach)
@@ -111,12 +123,11 @@ export function world(city, route, seed = 0) {
     )
   for (const l of layers)
     plateau(out, (x, z) => Math.min(l.f(x, z), land(x, z)), l.y, l.deep ?? l.y + 0.05, l.top, l.side)
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 620 && !sea; i++) {
     const x = rnd() * 84 - 42,
       z = rnd() * 60 - 32
     if (land(x, z) > -1 || river?.f(x, z) > -1) continue
-    if (base.kind === 'sea') box(x, -0.59, z, 0.2 + rnd() * 1.1, 0.018, 0.03 + rnd() * 0.06, pick(base.marks))
-    else if (base.kind === 'sand' && i % 3 === 0)
+    if (base.kind === 'sand' && i % 3 === 0)
       m.soft(
         x,
         -0.63,
@@ -304,6 +315,8 @@ export function world(city, route, seed = 0) {
       if (r >= 1.2) heroes.push([x, z, r])
     },
     clear,
+    // Nothing is standing within r of this point
+    open: (x, z, r) => taken.every(([a, b, s]) => Math.hypot(a - x, b - z) > s + r) && farStop(x, z) > 1.35 + r,
     trail,
     stops,
     // Regular blocks. fn receives x, y, z and the tallest height that keeps stops visible.
@@ -367,6 +380,7 @@ export function world(city, route, seed = 0) {
   }
   const kit = toolkit(m, { rnd, pick, night, group: scenery, moving })
   spec.build({ ...kit, rnd, pick }, plan)
+  populate({ ...kit, rnd, pick }, plan, { spec, land, height, river, sea, road, night })
   if (spec.weather) weather(spec.weather, scenery, moving, rnd)
   scenery.add(out.assemble(), m.assemble())
   const turn = ([x, y, z]) => [x * flip, y, z]

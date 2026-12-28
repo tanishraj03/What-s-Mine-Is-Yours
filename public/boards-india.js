@@ -226,30 +226,8 @@ const mulki = {
         [2, () => k.bush(x, y, z, 0.55, '#7dbb4b')],
       ),
     )
-    // Surf: rolling white lines and riders
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 15; j++)
-        if (rnd() < 0.75)
-          k.ball(
-            -14 + j * 2 + rnd(),
-            -0.58,
-            9.4 + i * 1.15 + Math.sin(j * 0.8 + i) * 0.35,
-            2.5,
-            0.16,
-            0.22,
-            '#e8fff8',
-            0,
-            Math.cos(j * 0.8 + i) * -0.14,
-          )
-    }
-    for (const [x, z, t] of [
-      [-8, 9.9, c.gold],
-      [-1, 10.8, c.red],
-      [6, 10.2, '#e58bb0'],
-    ]) {
-      k.ball(x, -0.44, z, 1.1, 0.1, 0.3, t, 0, 0.4)
-      k.folk(x, -0.42, z)
-    }
+    k.surf(9.3, -11, 14)
+    k.surfers([-8, 9.9, c.gold], [-1, 10.8, c.red], [6, 10.2, '#e58bb0'])
     k.boat('row', -8, -2, c.red, 0.1)
     k.boat('row', 8.6, -2.2, c.gold, 0.1)
     k.boat('sail', 11, 10.6, '#ea5442')
@@ -297,20 +275,15 @@ const mumbai = {
       for (let x = a; x <= b; x += 1.8) box(x, 0.1, -8.8, 0.24, 1.3, 0.8, c.chalk)
       for (const x of [-7, -2.2]) {
         for (const s of [-1, 1]) k.box(x, 2.7, -8.8 + 0.42 * s, 0.24, 4.6, 0.2, c.white, -0.09 * s)
-        for (let j = -5; j <= 5; j++)
-          if (j)
-            box(
-              x + j * 0.21,
-              0.85 + 1.85,
-              -8.35,
-              0.035,
-              Math.hypot(3.7, j * 0.42),
-              0.035,
-              c.white,
-              0,
-              0,
-              Math.atan((j * 0.42) / 3.7),
-            )
+        for (const s of [-1, 1])
+          for (let j = -5; j <= 5; j++)
+            if (j)
+              k.bar(
+                [x, 4.75 - (5 - Math.abs(j)) * 0.32, -8.8 + 0.3 * s],
+                [x + j * 0.44, 0.84, -8.8 + 0.46 * s],
+                0.035,
+                c.white,
+              )
       }
     }
     k.drive(
@@ -475,6 +448,7 @@ const munnar = {
     w.reserve(9.6, -9.6, 1.5)
     const top = w.height(9.6, -9.6)
     k.house(9.6, top, -9.6, 2.4, 1.3, { walls: c.white, roof: c.red, chimney: true })
+    k.smoke(10.3, top + 2.3, -9.8, { size: 0.3 })
     k.pine(11.6, top, -9.4, 1.5)
     k.pine(7.8, top, -10, 1.7)
     for (const [x, z] of [
@@ -729,18 +703,8 @@ const goa = {
       { within: (x, z) => z > 1.5 },
     )
     w.scatter(22, 0.32, (x, y, z) => k.crowd(x, y, z, 2, 0.26))
-    for (let j = 0; j < 16; j++)
-      k.ball(
-        -14 + j * 1.9,
-        -0.58,
-        10.2 + Math.sin(j * 0.7) * 0.4,
-        2.3,
-        0.14,
-        0.2,
-        '#e8fff8',
-        0,
-        Math.cos(j * 0.7) * -0.14,
-      )
+    k.surf(9.8, -13, 11)
+    k.surfers([-4, 10.6, c.gold], [6, 11.2, '#e58bb0'])
     k.boat('row', 5.4, 0.2, '#447cbd', 0.2)
     k.boat('row', 3.4, 1.2, c.red, -0.3)
     k.boat('sail', 14.4, 9.4, c.red)
@@ -950,42 +914,28 @@ const kolkata = {
       z0 = -8.9
     w.reserve(-5, z0, 1.6)
     w.reserve(5, z0, 1.6)
-    box(0, 1, z0, 13, 0.2, 1.5, '#6a7680')
-    const tall = (x) =>
-      1.1 + 2.9 * Math.exp(-(((Math.abs(x) - 3.4) / 1.5) ** 2)) + (Math.abs(x) < 3.4 ? 0.9 : 0)
-    for (const side of [-0.75, 0.75])
-      for (let i = -13; i < 13; i++) {
-        const a = i / 2,
-          b = a + 0.5,
-          p = tall(a),
-          q = tall(b)
-        box(
-          (a + b) / 2,
-          (p + q) / 2 + 0.2,
-          z0 + side,
-          Math.hypot(0.5, q - p) + 0.05,
-          0.13,
-          0.11,
-          steel,
-          0,
-          0,
-          Math.atan2(q - p, 0.5),
-        )
-        box(a, p / 2 + 0.6, z0 + side, 0.07, p - 0.8, 0.08, steel)
-        box(
-          (a + b) / 2,
-          p / 2 + 0.6,
-          z0 + side,
-          0.05,
-          Math.hypot(p - 0.8, 0.5),
-          0.05,
-          steel,
-          0,
-          0,
-          i % 2 ? 0.35 : -0.35,
-        )
+    box(0, 1, z0, 13.6, 0.2, 1.5, '#6a7680')
+    // The top edge climbs to each tower, then dips to a level middle span.
+    const profile = [2.7, 2.72, 2.95, 3.7, 4.5, 3.6, 2.75, 2.0, 1.2],
+      top = (i) => profile[Math.abs(i)]
+    for (const side of [-0.72, 0.72])
+      for (let i = -8; i <= 8; i++) {
+        const x = i * 0.82,
+          z = z0 + side,
+          foot = [x, 1.12, z],
+          peak = [x, top(i), z],
+          tower = Math.abs(i) === 4
+        k.bar(foot, peak, tower ? 0.24 : 0.09, steel)
+        if (i === 8) continue
+        k.bar(peak, [x + 0.82, top(i + 1), z], 0.15, steel)
+        k.bar(foot, [x + 0.82, 1.12, z], 0.15, steel)
+        // Diagonals lean towards the nearest tower
+        const up = i < -4 || (i >= 0 && i < 4)
+        k.bar(up ? foot : peak, up ? [x + 0.82, top(i + 1), z] : [x + 0.82, 1.12, z], 0.07, steel)
       }
-    for (const a of [-3.4, 3.4]) box(a, 0.2, z0, 0.9, 1.6, 2, '#c7b79c')
+    for (const i of [-5, -4, -3, 3, 4, 5]) k.bar([i * 0.82, top(i), z0 - 0.72], [i * 0.82, top(i), z0 + 0.72], 0.1, steel)
+    for (const i of [-4, 4]) box(i * 0.82, 2.6, z0, 0.16, 0.16, 1.44, steel)
+    for (const a of [-3.28, 3.28]) box(a, 0.1, z0, 0.9, 1.6, 2, '#c7b79c')
     k.drive(
       'taxi',
       [
@@ -1166,12 +1116,14 @@ const varanasi = {
         rnd() * 0.5 - 0.2,
       )
     k.boat('row', -12, 11.6, c.red, 0, [[12, 11.8]])
-    for (let i = 0; i < 44; i++) {
-      const x = rnd() * 30 - 15,
-        z = 8.9 + rnd() * 3.4
-      disc(x, -0.55, z, 0.2, 0.05, 0.2, '#ff8a4c')
-      bulb(x, -0.45, z, 0.09, 0.14, 0.09, '#fff0a0')
+    // Leaf lamps drifting downstream
+    const diyas = Array.from({ length: 44 }, () => [rnd() * 34, 8.9 + rnd() * 3.4, 0.12 + rnd() * 0.12])
+    const drift = (y, ...size) => (i, t) => {
+      const [x, z, speed] = diyas[i]
+      return [((x + t * speed) % 34) - 17, y + Math.sin(t * 1.6 + i) * 0.02, z + Math.sin(t * 0.3 + i) * 0.2, ...size]
     }
+    k.herd('disc', diyas.map(() => '#ff8a4c'), drift(-0.55, 0.2, 0.05, 0.2))
+    k.herd('bulb', diyas.map(() => '#fff0a0'), drift(-0.45, 0.09, 0.14, 0.09), true)
     w.scatter(10, 0.4, (x, yy, z) =>
       mix(rnd, [1, () => k.tree(x, yy, z, 0.8)], [1, () => k.park('cow', x, yy, z, rnd() * 6)]),
     )

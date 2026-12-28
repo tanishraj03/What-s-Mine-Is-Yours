@@ -1,5 +1,5 @@
 // The model railway catalogue: buildings, trees, vehicles and people shared by every city.
-import { maker, place } from './kit.js'
+import { maker, place, swarm } from './kit.js'
 
 const pi = Math.PI
 export const c = {
@@ -66,6 +66,68 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
     at,
   } = m
   const range = (a, b) => a + rnd() * (b - a)
+  // A straight bar between two exact points, so struts and cables always meet at their ends.
+  function bar([x1, y1, z1], [x2, y2, z2], thick, tone, target = m) {
+    const flat = Math.hypot(x2 - x1, z2 - z1)
+    target.box(
+      (x1 + x2) / 2,
+      (y1 + y2) / 2,
+      (z1 + z2) / 2,
+      Math.hypot(flat, y2 - y1) + thick * 0.4,
+      thick,
+      thick,
+      tone,
+      0,
+      Math.atan2(z1 - z2, x2 - x1),
+      Math.atan2(y2 - y1, flat),
+    )
+  }
+  // A line of bars through a list of points
+  const wire = (points, thick, tone, target) =>
+    points.slice(1).forEach((p, i) => bar(points[i], p, thick, tone, target))
+  // Something that turns about its own axis, such as a big wheel. fn draws it around the origin.
+  function turning(x, y, z, yaw, speed, fn) {
+    const k = maker()
+    fn(k)
+    const g = place(k.assemble(), x, y, z)
+    g.rotation.order = 'YXZ'
+    g.rotation.y = yaw
+    group.add(g)
+    moving.push((t) => (g.rotation.z = -t * speed))
+  }
+  function herd(kind, tones, path, shines) {
+    const s = swarm(kind, tones, path, shines)
+    group.add(s.mesh)
+    moving.push(s.update)
+  }
+  // Soft puffs that rise, grow and thin out
+  function smoke(x, y, z, { tone = '#fffaf2', size = 0.34, rise = 1.7, n = 5, speed = 0.22, drift = 0.5 } = {}) {
+    const phase = rnd()
+    herd('ball', Array(n).fill(tone), (i, t) => {
+      const f = (t * speed + i / n + phase) % 1,
+        s = size * Math.sin(Math.PI * Math.min(1, f * 0.9 + 0.08))
+      return [x + f * drift + Math.sin(f * 6 + i) * 0.06, y + f * rise, z, s * (0.7 + f)]
+    })
+  }
+  // Fish or dolphins that leap out of the water and slip back in
+  function leap(spots, tone = '#5f7f95', size = 0.5) {
+    herd('soft', spots.map(() => tone), (i, t) => {
+      const [x, z, dir = 1] = spots[i],
+        f = (t * 0.23 + i * 0.37) % 1,
+        a = f * 5
+      if (a > 1) return [x, -3, z, 0.01]
+      return [
+        x + dir * (a - 0.5) * 1.5 * size * 2,
+        -0.85 + Math.sin(a * pi) * 1.5 * size,
+        z,
+        size * 1.3,
+        size * 0.42,
+        size * 0.36,
+        dir > 0 ? 0 : pi,
+        Math.cos(a * pi) * 0.9,
+      ]
+    })
+  }
   // --- plants ---
   function tree(x, y, z, h = 1, kind = 'green') {
     const [a, b, d] = pick(greens[kind] || greens.green),
@@ -660,6 +722,11 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
     const phase = rnd() * 6
     moving.push((t) => {
       g.position.y = -0.56 + 0.045 * Math.sin(t * 1.7 + phase)
+      if (!route) {
+        // Moored boats swing gently on their ropes
+        g.position.x = x + Math.sin(t * 0.21 + phase) * 0.35
+        g.rotation.y = yaw + Math.sin(t * 0.17 + phase) * 0.12
+      }
       g.rotation.z = 0.045 * Math.cos(t * 1.6 + phase)
     })
   }
@@ -732,8 +799,52 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
       g.rotation.y = -Math.atan2(Math.cos(a) * 2.6, -Math.sin(a) * 5)
     })
   }
+  // Lines of surf that swell, roll in and break on the beach at z0
+  function surf(z0, x0, x1, sets = 4) {
+    const cols = Math.round((x1 - x0) / 1.15)
+    herd('soft', Array(cols * sets).fill('#f4fffb'), (i, t) => {
+      const n = i % cols,
+        f = (t * 0.075 + Math.floor(i / cols) / sets + Math.sin(n * 0.55) * 0.03) % 1,
+        body = Math.sin(f * pi)
+      return [
+        x0 + n * 1.15 + Math.sin(n * 1.7) * 0.2,
+        -0.6 + body * 0.05,
+        z0 + 4.4 * (1 - f) + Math.sin(n * 0.8) * 0.3,
+        1.35 * Math.min(1, body * 1.6),
+        0.16 * body,
+        0.06 + 0.2 * f * body,
+        Math.cos(n * 0.8) * -0.16,
+      ]
+    })
+  }
+  function surfers(...riders) {
+    for (const [x, z, tone] of riders) {
+      const k = maker()
+      k.ball(0, 0.03, 0, 1.1, 0.1, 0.3, tone)
+      k.disc(0, 0.27, 0, 0.17, 0.34, 0.15, pick(shirts))
+      k.box(0, 0.33, 0, 0.55, 0.06, 0.06, skins[2])
+      k.ball(0, 0.53, 0, 0.2, 0.2, 0.2, pick(skins))
+      const g = place(k.assemble(), x, -0.5, z),
+        phase = rnd() * 6
+      group.add(g)
+      moving.push((t) => {
+        const a = t * 0.35 + phase
+        g.position.set(x + Math.sin(a) * 1.8, -0.5 + Math.sin(t * 2 + phase) * 0.05, z + Math.cos(a * 2) * 0.35)
+        g.rotation.y = Math.cos(a) > 0 ? 0.25 : pi - 0.25
+        g.rotation.z = Math.sin(t * 1.7 + phase) * 0.12
+      })
+    }
+  }
   return {
     ...m,
+    surf,
+    surfers,
+    bar,
+    wire,
+    turning,
+    herd,
+    smoke,
+    leap,
     range,
     shade,
     tree,

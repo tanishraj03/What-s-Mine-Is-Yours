@@ -149,8 +149,26 @@ const shapes = {
 // Unlit copies for lamps, neon and lit windows
 shapes.lit = shapes.box
 shapes.bulb = shapes.ball
+// Seconds of animation, shared by every shader and moving part
+export const clock = { value: 0 }
 const surface = new T.MeshLambertMaterial(),
-  glow = new T.MeshBasicMaterial()
+  glow = new T.MeshBasicMaterial(),
+  foliage = new T.MeshLambertMaterial()
+// Leaves lean with the breeze, the higher the further.
+foliage.onBeforeCompile = (shader) => {
+  shader.uniforms.uT = clock
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform float uT;')
+    .replace(
+      '#include <project_vertex>',
+      `vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+      vec2 root = instanceMatrix[3].xz;
+      float gust = sin(uT * 1.5 + root.x * 0.55 + root.y * 0.35) + 0.4 * sin(uT * 3.7 + root.x * 2.0);
+      mvPosition.x += gust * 0.034 * clamp(mvPosition.y, 0.0, 2.6);
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;`,
+    )
+}
 export function maker() {
   const buckets = {},
     position = new T.Vector3(),
@@ -181,7 +199,7 @@ export function maker() {
     const group = new T.Group()
     for (const [type, parts] of Object.entries(buckets)) {
       const shines = type === 'lit' || type === 'bulb'
-      const mesh = new T.InstancedMesh(shapes[type], shines ? glow : surface, parts.length)
+      const mesh = new T.InstancedMesh(shapes[type], shines ? glow : type === 'leaf' ? foliage : surface, parts.length)
       parts.forEach(([m, c], i) => {
         mesh.setMatrixAt(i, m)
         mesh.setColorAt(i, c)
@@ -195,6 +213,29 @@ export function maker() {
   for (const k of Object.keys(shapes)) api[k] = part.bind(null, k)
   return api
 }
+// Many small copies of one shape that each follow their own path. All of them share a single draw call.
+// path(i, t) returns x, y, z, then optionally width, height, depth and yaw.
+export function swarm(kind, tones, path, shines = false) {
+  const mesh = new T.InstancedMesh(shapes[kind], shines ? glow : surface, tones.length),
+    matrix = new T.Matrix4(),
+    position = new T.Vector3(),
+    scale = new T.Vector3(),
+    angles = new T.Euler(),
+    rotation = new T.Quaternion()
+  tones.forEach((tone, i) => mesh.setColorAt(i, new T.Color(tone)))
+  mesh.castShadow = !shines
+  mesh.frustumCulled = false
+  const update = (t) => {
+    for (let i = 0; i < tones.length; i++) {
+      const [x, y, z, w = 1, h = w, d = w, yaw = 0, roll = 0] = path(i, t)
+      rotation.setFromEuler(angles.set(0, yaw, roll, 'YXZ'))
+      mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), rotation, scale.set(w, h, d)))
+    }
+    mesh.instanceMatrix.needsUpdate = true
+  }
+  update(0)
+  return { mesh, update }
+}
 // Collects flat-shaded triangles for terrain and roads into one mesh.
 export function sheet() {
   const positions = [],
@@ -207,10 +248,16 @@ export function sheet() {
       for (let i = 0; i < v.length; i += 3) colors.push(tint.r, tint.g, tint.b)
       for (const n of v) positions.push(n)
     },
-    assemble() {
+    assemble(material) {
       const g = mesh(positions)
-      g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-      const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true }))
+      if (!material) g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+      const m = new T.Mesh(g, material || new T.MeshLambertMaterial({ vertexColors: true }))
+      if (material) {
+        // Texture coordinates have to exist for the material's map to compile in
+        g.setAttribute('uv', new T.Float32BufferAttribute(new Array((positions.length / 3) * 2).fill(0), 2))
+        m.receiveShadow = true
+        return m
+      }
       m.castShadow = m.receiveShadow = true
       return m
     },
