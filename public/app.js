@@ -855,7 +855,7 @@ const dreamPill = (g) =>
     'dreams',
     dreamFace(g) +
       '<span><small>' +
-      (g.who === 2 ? 'Both of you' : name(g.who)) +
+      (g.who === 2 ? 'Shared' : name(g.who)) +
       '</small><b>' +
       dreams[g.key][0] +
       '</b>' +
@@ -1264,6 +1264,12 @@ function news() {
     B('begin', 'Next spin: ' + (local || s.active !== me ? name(s.active) : 'you'), 'pixel primary go')
   )
 }
+// While you're choosing, the money, bond and dreams stay in view above the card.
+function makeRoom() {
+  const bar = app.querySelector('.hud')
+  if (bar) app.style.setProperty('--top', Math.ceil(bar.getBoundingClientRect().bottom) + 9 + 'px')
+}
+addEventListener('resize', makeRoom)
 function render() {
   // A mini game draws itself. Leave it alone until it's over.
   if (!s || screen !== 'board' || playing) return
@@ -1288,9 +1294,12 @@ function render() {
         panel +
         '</section></div>'
       : '')
+  const deciding = !!panel && ['vote', 'talk', 'personal'].includes(s.phase)
+  app.classList.toggle('deciding', deciding)
+  makeRoom()
   $('diorama').inert = !!$('event') || !!overlay.firstElementChild
   if ($('event')) {
-    for (const el of app.querySelectorAll('.hud,.dock,.cameras')) el.inert = true
+    for (const el of app.querySelectorAll('.hud,.dock,.cameras')) el.inert = !(deciding && el.matches('.hud'))
     $('event').scrollTop = scroll
   }
   // Enter or space always continues.
