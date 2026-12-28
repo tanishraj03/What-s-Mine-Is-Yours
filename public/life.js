@@ -1,6 +1,16 @@
 // The small movements every city shares: people strolling, clouds drifting, fish jumping.
 const pi = Math.PI
-const shirts = ['#ea5442', '#ffb324', '#36a781', '#447cbd', '#b16cce', '#fff4dd', '#e58bb0', '#34b4ab', '#f99356']
+const shirts = [
+  '#ea5442',
+  '#ffb324',
+  '#36a781',
+  '#447cbd',
+  '#b16cce',
+  '#fff4dd',
+  '#e58bb0',
+  '#34b4ab',
+  '#f99356',
+]
 const skins = ['#783821', '#99502f', '#b56840', '#cf7f51', '#e6a97c']
 
 export function populate(k, w, { spec, land, height, river, sea, road, night }) {
@@ -47,18 +57,37 @@ export function populate(k, w, { spec, land, height, river, sea, road, night }) 
         const [x, up, z, yaw] = step(i, t)
         return [x, up + y, z, ...size, yaw]
       })
-    part('disc', walks.map((p) => p.tone), 0.2, [0.19, 0.38, 0.17])
-    part('ball', walks.map((p) => p.skin), 0.48, [0.22, 0.22, 0.22])
-    part('ball', walks.map(() => '#2b2031'), 0.545, [0.23, 0.16, 0.22])
+    part(
+      'disc',
+      walks.map((p) => p.tone),
+      0.2,
+      [0.19, 0.38, 0.17],
+    )
+    part(
+      'ball',
+      walks.map((p) => p.skin),
+      0.48,
+      [0.22, 0.22, 0.22],
+    )
+    part(
+      'ball',
+      walks.map(() => '#2b2031'),
+      0.545,
+      [0.23, 0.16, 0.22],
+    )
   }
   // --- clouds, kept behind the board so they never cover a stop ---
   if (!night && spec.base.kind !== 'mist') {
     const puffs = [0, 1, 2].flatMap((n) => [0, 1, 2, 3].map((j) => [n, j, 1.5 + rnd(), 0.8 + rnd() * 0.5]))
-    k.herd('ball', puffs.map(() => '#ffffff'), (i, t) => {
-      const [n, j, a, b] = puffs[i],
-        x = ((((t * (0.32 + n * 0.09) + n * 17 + 4) % 52) + 52) % 52) - 26
-      return [x + (j - 1.5) * 1.15, 3.4 + n * 0.5 + (j % 2) * 0.35, -17.5 - n * 1.6, a * 1.25, b, a * 0.9]
-    })
+    k.herd(
+      'ball',
+      puffs.map(() => '#ffffff'),
+      (i, t) => {
+        const [n, j, a, b] = puffs[i],
+          x = ((((t * (0.32 + n * 0.09) + n * 17 + 4) % 52) + 52) % 52) - 26
+        return [x + (j - 1.5) * 1.15, 3.4 + n * 0.5 + (j % 2) * 0.35, -17.5 - n * 1.6, a * 1.25, b, a * 0.9]
+      },
+    )
   }
   // --- something in the water ---
   if (sea) {

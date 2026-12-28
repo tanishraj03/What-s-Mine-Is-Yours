@@ -199,7 +199,11 @@ export function maker() {
     const group = new T.Group()
     for (const [type, parts] of Object.entries(buckets)) {
       const shines = type === 'lit' || type === 'bulb'
-      const mesh = new T.InstancedMesh(shapes[type], shines ? glow : type === 'leaf' ? foliage : surface, parts.length)
+      const mesh = new T.InstancedMesh(
+        shapes[type],
+        shines ? glow : type === 'leaf' ? foliage : surface,
+        parts.length,
+      )
       parts.forEach(([m, c], i) => {
         mesh.setMatrixAt(i, m)
         mesh.setColorAt(i, c)

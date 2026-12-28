@@ -30,7 +30,10 @@ const vec = (hex) => {
   return new T.Vector3(r, g, b)
 }
 // depth(x, z) is the distance offshore. flow moves the ripples along, for rivers.
-export function water(depth, { color, shallow = color, light, dark, foam = '#ffffff', flow = [0.12, 0.05], edge = 1.25 }) {
+export function water(
+  depth,
+  { color, shallow = color, light, dark, foam = '#ffffff', flow = [0.12, 0.05], edge = 1.25 },
+) {
   const material = new T.MeshLambertMaterial({ color: '#ffffff', map: depthMap(depth) })
   const uniforms = {
     uT: clock,

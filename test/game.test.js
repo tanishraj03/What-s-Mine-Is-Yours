@@ -11,17 +11,36 @@ import {
   fallout,
   target,
   progress,
+  fits,
+  newRoute,
   wear,
 } from '../public/game.js'
-import { cast, cities, events, goals, local, modes, regions, types } from '../public/deck.js'
+import {
+  bills,
+  cast,
+  cities,
+  crosses,
+  events,
+  goals,
+  local,
+  modes,
+  paydays,
+  priced,
+  regions,
+  shared,
+  types,
+} from '../public/deck.js'
 import { boards } from '../public/places.js'
 import { room } from '../api/room.js'
 
 const one = { avatar: 0, name: 'A' },
   two = { avatar: 1, name: 'B' }
+// Games start in a random Indian city. Most tests are easier to read from Bengaluru.
 const pair = (mode, a = one, b = two) => {
   const s = create(a, mode)
   join(s, b)
+  s.city = s.base = 0
+  s.places = [0]
   return s
 }
 const send = (s, id, action, choice, now = 1000) =>
@@ -42,12 +61,14 @@ function next(s) {
   send(s, 0, 'next')
   send(s, 1, 'next')
 }
-function disagree(tile = 'choice', s = pair(), card = events[tile][1]) {
+function disagree(tile = 'choice', s = pair(), card = events[tile][2]) {
   prompt(s, tile, card)
   vote(s, 0, 0)
   vote(s, 1, 1)
   return s
 }
+// Costs nothing and goes nowhere
+const calm = events.love.find((e) => e.title === 'Two left feet')
 const find = (type, title) => events[type].find((e) => e.title === title)
 
 test('Opponent votes, goals, saving balances and hidden purchases are private', () => {
@@ -89,7 +110,7 @@ test('The two modes have their own length, and unknown modes are refused', () =>
   }
   assert(target(pair('quick'), 3).n < target(pair('full'), 3).n)
 })
-test('Routes are shuffled, never repeat a stop back to back and open with four shared votes', () => {
+test('Every stop in a chapter is a different kind, and the game opens with four shared votes', () => {
   for (const mode of ['quick', 'full']) {
     const all = new Set()
     for (let n = 0; n < 200; n++) {
@@ -97,10 +118,18 @@ test('Routes are shuffled, never repeat a stop back to back and open with four s
       all.add(route.join())
       assert.equal(route[0], 'start')
       assert.equal(route.at(-1), 'end')
-      assert(route.every((t, i) => types[t] && t !== route[i - 1]))
-      assert.deepEqual(route.slice(1, 5).sort(), ['build', 'choice', 'love', 'ticket'])
+      assert(route.every((t) => types[t]))
+      assert.equal(new Set(route).size, route.length)
+      assert(route.slice(1, 5).every((t) => shared.includes(t)))
     }
     assert(all.size > 60, mode)
+  }
+})
+test('Kinds of stop you have barely landed on come first', () => {
+  const landed = Object.fromEntries(shared.slice(0, 5).map((t) => [t, 6]))
+  for (let n = 0; n < 50; n++) {
+    const route = newRoute('quick', landed)
+    for (const t of ['match', 'secret', 'chance']) assert(route.includes(t), t)
   }
 })
 test('A second vote is secret and a match makes a deal', () => {
@@ -164,12 +193,12 @@ test('Personal shopping stays unnamed for two turns', () => {
   s.phase = 'personal'
   assert.equal(view(s, 1).event, null)
   vote(s, 0, 1)
-  assert(!JSON.stringify(view(s, 1)).includes('signed vinyl'))
+  assert(!JSON.stringify(view(s, 1)).includes(events.secret[0].title.toLowerCase()))
   for (let i = 0; i < 2; i++) {
     next(s)
-    agree(prompt(s, 'love', find('love', 'The reunion')), 1)
+    agree(prompt(s, 'love', calm), 1)
   }
-  assert(s.history[2].note.includes('signed vinyl'))
+  assert(s.history[2].note.includes(events.secret[0].title.toLowerCase()))
 })
 test('Every character pairing can reach retirement in both modes', () => {
   // Turns count from zero: all fours at one end, all ones at the other.
@@ -187,7 +216,7 @@ test('Every character pairing can reach retirement in both modes', () => {
           if (s.phase === 'vote') agree(s, s.turn % 3)
           else if (s.phase === 'personal') vote(s, s.active, 2)
           assert.equal(s.phase, 'result')
-          assert(!JSON.stringify([s.event, s.history]).includes('{city}'))
+          assert(!JSON.stringify([s.event, s.history]).match(/\{\w+\}|undefined/))
           next(s)
           assert.equal(s.route.length, stops(s) + 1)
           seen.add(s.city)
@@ -226,24 +255,137 @@ test('Every place has a board, a full set of stories and a spot in a region', ()
     assert.notEqual(regions.india.includes(i), regions.world.includes(i))
   })
 })
-test('The first stop of a kind in a new city tells a local story', () => {
-  cities.forEach((c, city) => {
-    for (const type of ['choice', 'love', 'build']) {
-      const s = pair()
-      s.city = city
-      s.route = s.route.map((t, i) => (i > 0 && i < 12 ? type : t))
-      send(s, 0, 'spin')
-      assert.equal(s.event.title, local(city, type)[0].title)
-    }
-  })
+test('A new city usually has a story of its own to tell', () => {
+  let told = 0
+  for (let n = 0; n < 300; n++) {
+    const s = pair()
+    s.city = 13
+    s.route = s.route.map((t, i) => (i > 0 && i < 12 ? 'love' : t))
+    send(s, 0, 'spin')
+    if (s.event.title === local(13, 'love')[0].title) told++
+  }
+  assert(told > 140 && told < 250, String(told))
 })
-
+test('Every story is complete, unique and only appears when it makes sense', () => {
+  const titles = Object.values(events)
+    .flat()
+    .map((e) => e.title)
+  assert(titles.length > 180)
+  assert.equal(new Set(titles).size, titles.length)
+  for (const [type, list] of Object.entries(events))
+    list.forEach((e, i) => {
+      assert.equal(e.id, type + i)
+      assert.equal(e.options.length, type === 'chance' ? 1 : 3, e.title)
+      const text = JSON.stringify(e)
+      for (const thing of ['kid', 'pet'])
+        if (text.includes('{' + thing + '}')) assert.equal(e.needs, thing, e.title)
+      for (const o of e.options) assert(!o.risk || (o.risk.chance > 0 && o.risk.chance < 1), e.title)
+    })
+  const s = pair(),
+    school = find('family', 'The tiny backpack')
+  s.age = 30
+  assert(!fits(s, school))
+  Object.assign(s.life, { kid: 'Ruhi', kidAge: 26 })
+  assert(fits(s, school))
+  s.age = 45
+  assert(!fits(s, school))
+  // Whatever the pair's life looks like, there is always something to draw.
+  for (const life of [{}, { kid: 'A', kidAge: 21, pet: 'B', parents: true, home: true, business: true }])
+    for (let age = 21; age <= 65; age++)
+      for (const type of Object.keys(events).filter((t) => t !== 'end'))
+        assert(events[type].filter((e) => fits({ ...s, age, life }, e)).length > 4, type + ' at ' + age)
+})
+test('Stories from earlier games are held back, and junk from the browser is ignored', () => {
+  const recent = events.career.slice(0, 12).map((e) => e.id)
+  const s = create({ ...one, recent: [...recent, '<b>', 4, null, 'x'.repeat(99)] }, 'full')
+  assert.deepEqual(s.avoid, recent)
+  join(s, two)
+  for (let n = 0; n < 60; n++) {
+    s.route = s.route.map((t, i) => (i > 0 && i < 12 ? 'career' : t))
+    Object.assign(s, { pos: 0, phase: 'spin', told: [], age: 21 })
+    send(s, s.active, 'spin')
+    assert(!recent.includes(s.event.id))
+  }
+  assert.equal(view(s, 0).avoid, undefined)
+  assert.equal(view(s, 0).told, undefined)
+  assert.deepEqual(create({ ...one, recent: 'no' }).avoid, [])
+})
+test('Salaries only arrive when the pair crosses a payday mark', () => {
+  assert.deepEqual(
+    [paydays(12), paydays(8)],
+    [
+      [6, 12],
+      [4, 8],
+    ],
+  )
+  assert(crosses(12, 5, 6) && crosses(12, 3, 7) && crosses(12, 11, 12))
+  assert(!crosses(12, 0, 4) && !crosses(12, 6, 10))
+  for (const [from, paid] of [
+    [0, false],
+    [5, true],
+    [6, false],
+    [11, true],
+  ]) {
+    const s = pair()
+    s.pos = from
+    const { bank, income } = s
+    assert.equal(income, cast[0][3] + cast[1][3] - bills)
+    send(s, 0, 'spin')
+    if (s.type === 'chance') continue
+    assert.equal(s.paid, paid ? income : null)
+    assert.equal(s.bank, bank + (paid ? income : 0))
+    assert.equal(s.players[0].wallet, paid ? 16 : 10)
+    // The decision itself pays nothing extra.
+    const before = s.bank
+    if (s.phase === 'personal') vote(s, 0, 2)
+    else agree(s, 0)
+    const { from: start, lines, payday } = s.receipt
+    assert.equal(payday, paid ? income : 0)
+    assert.equal(start.bank, bank)
+    if (!s.history[0].note.includes('pocket'))
+      assert.equal(s.bank, before + lines.reduce((n, l) => n + l[1], 0))
+  }
+})
+test('Prices rise with age', () => {
+  assert(priced(-100, 21) > priced(-100, 40) && priced(-100, 40) > priced(-100, 65))
+  assert.equal(priced(0, 50), 0)
+})
+test('Gambles, new jobs and new arrivals change your life', () => {
+  const roll = (value, fn) => {
+    const mock = test.mock.method(Math, 'random', () => value)
+    fn()
+    mock.mock.restore()
+  }
+  const tip = find('money', 'A hot tip')
+  for (const [value, side] of [
+    [0.1, 'win'],
+    [0.9, 'lose'],
+  ]) {
+    const s = pair('full', { avatar: 3 }, { avatar: 4 })
+    s.bank = 500
+    prompt(s, 'money', tip)
+    roll(value, () => agree(s, 0))
+    assert.equal(s.history[0].cash, tip.options[0].risk[side].cash)
+    assert(s.history[0].text.includes(tip.options[0].risk[side].text))
+    assert.equal(s.luck, side === 'win')
+  }
+  const s = pair()
+  s.bank = 500
+  agree(prompt(s, 'career', find('career', 'Room 12B needs a teacher')), 0)
+  assert.equal(s.players[0].job, 'Teacher')
+  assert.equal(s.counts.jobs, 1)
+  next(s)
+  agree(prompt(s, 'family', find('family', 'So… any news?')), 0)
+  assert(s.life.kid)
+  assert(s.history[1].note.includes(s.life.kid))
+  assert.equal(s.life.kidAge, s.age)
+})
 test('A choice in the middle of a chapter changes the board and reshuffles what is ahead', () => {
   const s = pair()
   s.pos = 4
   const seed = s.seed,
     before = [...s.route]
-  agree(prompt(s, 'choice', find('choice', 'The Goa invite')), 0)
+  agree(prompt(s, 'choice', find('friends', 'The Goa invite')), 0)
   assert.deepEqual([s.travel.mode, s.travel.city], ['visit', 5])
   assert.equal(s.city, 0)
   next(s)
@@ -270,7 +412,7 @@ test('Surprises can fly you somewhere or relocate you without a vote', () => {
   const surprise = (title) => {
     const s = pair()
     s.route[1] = s.route[2] = s.route[3] = s.route[4] = 'chance'
-    s.seen.chance = events.chance.map((_, i) => i).filter((i) => events.chance[i] !== cards[title])
+    s.told = events.chance.filter((e) => e !== cards[title]).map((e) => e.id)
     send(s, 0, 'spin')
     return s
   }
@@ -323,7 +465,7 @@ test('Visits last two resolved stops, then return to the current home', () => {
   assert.deepEqual([s.city, s.base, s.visitLeft], [trip.city, 0, 2])
   for (let i = 2; i > 0; i--) {
     assert.equal(s.visitLeft, i)
-    agree(prompt(s, 'love', find('love', 'The reunion')), 1)
+    agree(prompt(s, 'love', calm), 1)
     send(s, 1, 'next')
     assert.equal(s.city, trip.city)
     send(s, 0, 'next')
@@ -376,12 +518,12 @@ test('Character bonuses apply at the correct stop', () => {
     agree(prompt(s, type, card), pick)
     return s.history.at(-1)
   }
-  const date = find('choice', 'Wedding season')
+  const date = find('love', 'One free Sunday')
   assert.equal(last(team(9), 'choice', date, 1).bond, date.options[1].bond + 3 + 5 - wear)
-  const home = find('choice', 'One flat, two keys')
+  const home = find('money', 'One flat, two keys')
   assert.equal(last(team(10), 'choice', home).cash, home.options[0].cash + 25)
   assert.equal(last(team(11), 'match', events.match[0]).cash, 44)
-  const goa = find('choice', 'The Goa invite')
+  const goa = find('friends', 'The Goa invite')
   assert.equal(last(team(12), 'choice', goa).cash, goa.options[0].cash + 18)
   assert.equal(last(team(12), 'choice', goa, 1).cash, 0)
   const mediator = disagree('choice', team(13), home)
@@ -395,7 +537,7 @@ test('Character bonuses apply at the correct stop', () => {
   assert.equal(style.history[0].cash, 15)
   assert.deepEqual(
     style.players.map((p) => p.wallet),
-    [16, 13],
+    [10, 10],
   )
 })
 test(

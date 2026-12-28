@@ -1,6 +1,6 @@
 # Jodi
 
-A two-player browser board game about sharing a bank account and trying to fulfil different dreams. You start at 21 in Bengaluru. Get to 65 without going bankrupt or letting your bond reach zero. The player who completes more of their three private goals wins. You can tie, or lose together.
+A two-player browser board game about sharing a bank account and trying to fulfil different dreams. You start at 21 in a random Indian city. Get to 65 without going bankrupt or letting your bond reach zero. The player who completes more of their three private goals wins. You can tie, or lose together.
 
 ## Two lengths
 
@@ -20,42 +20,57 @@ There are 24 boards, each with its own layout, landmarks, weather and stories.
 - **India:** Bengaluru, Mulki, Mumbai, Munnar, Udaipur, Goa, Delhi, Kolkata, Varanasi, Jaipur, Leh, Hampi
 - **The world:** Tokyo, Paris, New York, London, Istanbul, Cairo, Bali, Rio de Janeiro, Reykjavik, Santorini, Dubai, Sydney
 
-You start in Bengaluru. After that, where you go depends on where you land and what you choose, and it can happen halfway through a chapter:
+Every game starts in a random Indian city. After that, where you go depends on where you land and what you choose, and it can happen halfway through a chapter:
 
-- **Departures** stops offer flights, one-way jobs and mystery tickets. A mystery destination stays hidden, even from the browser, until both votes are in.
+- **Travel** stops offer flights, one-way jobs and mystery tickets. A mystery destination stays hidden, even from the browser, until both votes are in.
 - **Ordinary choices** can travel too. Say yes to the Goa wedding and you go to Goa.
-- **Life happens** stops can put you on the wrong train, hand you raffle flights or transfer you to another office. Nobody votes on those.
-- **Milestones**, the stars at the end of each chapter, offer moves, trips or staying home. The last star is retirement.
+- **Surprise** stops can put you on the wrong train, hand you raffle flights or transfer you to another office. Nobody votes on those.
+- **Chapter ends**, the stars at the end of each chapter, offer moves, trips or staying home. The last star is retirement.
 
 A visit lasts two stops, then you go home. A move changes your home, and its pay bonus replaces the previous one. Stops are shuffled every chapter, and again whenever you arrive in a new city. Boards can also appear mirrored or reversed. Tap the location to see your journey, and the joint account to check how your pay is calculated. The boards are miniature interpretations of these places.
 
-## Hold or switch
+## Stops and stories
+
+Each stop on the road is one of twelve kinds, plus the star at the end of the chapter. No kind appears twice in a chapter, and the kinds you have landed on least are picked first.
+
+- **You decide together:** Life choice, Career, Family, Money, Friends, Health, Us time, Side project, Travel
+- **Something different:** Mind reader (guess each other's answer), Secret treat (only one of you sees it), Surprise (nothing to decide)
+
+There are about 200 general stories and four for each city. Some only appear at certain ages, or once you have a child, pet, home or business. The browser remembers the last 130 stories it told, so new games tell different ones first. Players can change jobs, and some options are gambles with their odds shown.
+
+A card appears after every move to say what you landed on, where you are and how old you are. Another appears when you reach a new city or chapter.
+
+## Payday
+
+Salaries only arrive when the pair crosses a payday mark, the gold line across the road. There are two in each chapter: before the middle stop and before the last. Each payday pays both salaries plus any raises and project income, minus ₹72k of bills. Prices start slightly lower at 21 and roughly double by 65.
+
+## Stick or switch
 
 Both players vote in private. If the first votes differ, both answers are revealed and each player votes once more, in secret, on the same three options.
 
 | Second vote | Result |
 | --- | --- |
 | You match | Deal. That option happens |
-| You both hold | −12 bond |
+| You both stick | −12 bond |
 | You both switch and still don't match | −₹25,000 |
-| One of you holds and the other picks the third option | −6 bond and −₹12,000 |
+| One of you picks something new | −6 bond and −₹12,000 |
 
-Without a deal, nobody gets their pick. At a milestone, fate also sends you both to a random city. If the timer runs out, a missing vote counts as holding. The second player to answer always gets at least 20 seconds.
+Without a deal, nobody gets their pick. At a chapter end, fate also sends you both to a random city. If the timer runs out, a missing vote counts as sticking. The second player to answer always gets at least 20 seconds.
 
 ## Explore the board
 
-Choose **Explore 24 places** from the main menu to preview each location. Tap the city name for the full list. Drag to rotate, use the wheel or the zoom buttons to zoom, and Shift-drag to pan. On a touchscreen, dragging pans when zoomed in. Use the rotate button to turn the city. The target finds your characters and the square fits the whole board. Tap a numbered space to learn its rules, or toggle **Labels** during play. Drag the 3D character in the picker to turn it. All 16 characters have different bonuses.
+Choose **Explore 24 places** from the main menu to preview each location. Tap the city name for the full list. Drag to rotate, use the wheel, the zoom buttons or two fingers to zoom, and Shift-drag to pan. On a touchscreen, dragging pans when zoomed in. Use the rotate button to turn the city. The target finds your characters and the square fits the whole board. Tap a numbered space to learn its rules, or toggle **Labels** during play. Drag the 3D character in the picker to turn it. All 16 characters have different bonuses.
 
 The 3D view uses WebGL 2. Browsers without it get a simplified 2D board and character portraits. No external asset requests are needed.
 
 ## Play from two devices
 
-1. On the first device, select **Create room**. Pick a length, choose a character, optionally change the name, and create the room.
-2. Share the invite link or QR code privately. Alternatively, the other player can open the same site, select **Join room** and enter the six-character code.
+1. On the first device, select **Play on two devices**. Pick a length, choose a character, optionally change the name, and get your code.
+2. Share the invite link or QR code privately. Alternatively, the other player can open the same site, select **I have a code** and enter the six-character code.
 3. The second player chooses another character. The board opens on both screens, and the host spins first. Each spin moves the pair along one shared timeline.
 4. On joint decisions each player votes on their own device. Matching votes apply immediately. If you disagree, you both get one more secret vote, as described above. Both players must continue after seeing a result.
 
-For a shared screen, select **Play on one device**. Pass the device for each vote, including the second one, and look away while the other player checks their goals.
+For a shared screen, select **Play on this device**. Pass the device for each vote, including the second one, and look away while the other player checks their goals.
 
 ## GitHub and Vercel
 
@@ -77,21 +92,21 @@ Without credentials, the development server keeps rooms in memory until restart.
 
 ## Saving and privacy
 
-- Each browser stores its own seat token and recent room locally. Select **Resume game** in the original browser. To revisit a different saved seat, use that room's code in the original browser. Clearing site storage loses that seat. A new browser cannot reclaim an occupied seat with the room code alone.
+- Each browser stores its own seat token and recent room locally. Select **Continue your game** in the original browser. To revisit a different saved seat, use that room's code in the original browser. Clearing site storage loses that seat. A new browser cannot reclaim an occupied seat with the room code alone.
 - Each online room expires seven days after its most recent write. Leaving does not pause a second vote. The server resolves an elapsed deadline on the next request.
 - Online seats use opaque random tokens. The first guest with the code can take the second seat. Private votes, goals and wallets are filtered server-side until their reveal. The room stores player names and game actions. Rooms saved by earlier versions continue as full games. Local play relies on player discretion.
 - A visible online tab polls every 1.5 seconds. Public traffic consumes Vercel and Redis quotas. Before opening this to a large public audience, configure request limits and usage alerts. No account system, remote voice chat or moderation service is included.
 
 ## Game rules and customisation
 
-Each stop pays both salaries, subtracts ₹36k living costs, and applies project income or recurring expenses. Both players separately save ₹3k per stop, or ₹6k for Adi. This is a game economy, with one stop representing a slice of time. Secret spending from the joint account surfaces after two more stops or at retirement. It reduces bond by 6. Everyday life also takes 5 bond at every stop, so keep earning it back. Private savings can automatically rescue a negative balance. Bankruptcy or zero bond ends the run. Retire together to compare secret goals, see compatibility and copy a recap.
+Salaries arrive at payday marks, as described above. Each payday also gives both players ₹6k of private pocket money, or ₹12k for Adi. Secretly spending shared money comes out two stops later or at retirement, and costs 6 bond. Everyday life takes 5 bond at every stop, so keep earning it back. Pocket money automatically covers a shortfall if there is enough. Running out of money or bond ends the game. Retire together to compare secret goals and copy a summary.
 
-The spinner advances one to four spaces, stopping at milestones. New runs draw fresh stops, events and three private goals per player.
+The spinner advances one to four spaces, stopping at chapter ends. New games draw fresh stops, events and three private goals per player.
 
-- Edit characters, game lengths, goals, rewards and general events in `public/deck.js`. Money values use thousands of rupees.
+- Edit stories in `public/events.js`, and characters, game lengths, stop types, paydays, prices and goals in `public/deck.js`. Add new stories to the end of their list, because browsers remember them by position. Money values use thousands of rupees.
 - Edit each city's jobs, prices and stories in `public/cities.js`. Its order matches the boards in `public/boards-india.js` followed by `public/boards-world.js`. Add new cities to the end of both lists, because saved games refer to them by position, and add a matching `public/assets/<number>.webp` thumbnail.
 - Shared logic, server-side privacy and scoring live in `public/game.js`.
 - Screens and layouts live in `public/app.js` and `public/style.css`.
 - The Node adapter and Redis compare-and-swap operation are in `api/room.js`. The adapter rechecks concurrent actions so two simultaneous votes cannot overwrite one another.
-- `public/places.js` turns a board description into a 3D scene, using terrain from `public/terrain.js` and props from `public/build.js`. Characters are in `public/people.js`. Camera and animation code lives in `public/view.js`, with shared geometry in `public/kit.js`. The portrait assets are renders of the character models.
+- `public/places.js` turns a board description into a 3D scene, using terrain from `public/terrain.js` and props from `public/build.js`. Characters are in `public/people.js`. Camera and animation code lives in `public/view.js`, with shared geometry in `public/kit.js`, moving water in `public/water.js` and pedestrians, clouds and fish in `public/life.js`. The portrait assets are renders of the character models.
 - Three.js r180, fonts, Lucide icons and the QR generator are bundled locally with their notices in `public/assets`. The original `wmiy` storage keys keep existing game links and seats valid.

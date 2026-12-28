@@ -1,6 +1,8 @@
 import {
+  bills,
   cast,
   cities,
+  crosses,
   departure,
   events,
   goals,
@@ -10,6 +12,7 @@ import {
   opportunity,
   pets,
   placeName,
+  priced,
   regions,
   shared,
   solo,
@@ -98,6 +101,7 @@ export function create(profile, mode = 'full') {
     landed: {},
     told: [],
     avoid: recent(profile),
+    paydays: true,
     history: [],
     hidden: [],
     votes: [null, null],
@@ -110,7 +114,7 @@ export function join(s, profile) {
   check(s.players[0].name.toLowerCase() !== p.name.toLowerCase(), 'Pick a different player name.')
   s.players.push(p)
   s.avoid = [...new Set([...s.avoid, ...recent(profile)])]
-  s.income = s.players.reduce((v, p) => v + cast[p.avatar][3], -36)
+  s.income = s.players.reduce((v, p) => v + cast[p.avatar][3], -bills)
   if (has(s, 4)) s.bank += 30
   s.phase = 'spin'
 }
@@ -147,6 +151,19 @@ function upgrade(s) {
   s.landed ??= {}
   s.told ??= []
   s.avoid ??= []
+  // Earlier versions paid half as much at every stop. Now it all arrives at paydays.
+  if (!s.paydays && s.phase !== 'lobby') {
+    s.income *= 2
+    s.raise = (s.raise || 0) * 2
+    for (const o of s.event?.options || []) {
+      if (o.income) o.income *= 2
+      if (o.raise) o.raise *= 2
+    }
+    if (s.travel?.raise) s.travel.raise *= 2
+    for (const side of (s.event?.options || []).flatMap((o) => (o.risk ? [o.risk.win, o.risk.lose] : [])))
+      side.income *= 2
+  }
+  s.paydays = true
   if (s.mode) return
   s.mode = 'full'
   s.seed = 0
@@ -198,7 +215,9 @@ function choose(s, type) {
     untold = deck.filter((e) => !s.told.includes(e.id)),
     fresh = untold.filter((e) => !s.avoid.includes(e.id))
   // Stories about your own household come up more often than general ones.
-  const pool = (fresh.length ? fresh : untold.length ? untold : deck).flatMap((e) => (e.needs ? [e, e, e] : [e]))
+  const pool = (fresh.length ? fresh : untold.length ? untold : deck).flatMap((e) =>
+    e.needs ? [e, e, e] : [e],
+  )
   return pool[pick(pool.length)]
 }
 const fill = (s, text) =>
@@ -208,7 +227,18 @@ const fill = (s, text) =>
     .replaceAll('{kid}', s.life.kid)
     .replaceAll('{pet}', s.life.pet)
     .replaceAll('{home}', placeName(s.base))
+// Prices follow the pair's age. Nothing that has already been shown changes.
+function reprice(s) {
+  for (const o of s.event.options) {
+    o.cash = priced(o.cash, s.age)
+    if (o.risk) for (const side of [o.risk.win, o.risk.lose]) side.cash = priced(side.cash, s.age)
+  }
+}
 function draw(s) {
+  pickEvent(s)
+  if (s.type !== 'secret') reprice(s)
+}
+function pickEvent(s) {
   const t = (s.type = s.route[s.pos])
   s.landed[t] = (s.landed[t] || 0) + 1
   if (t === 'end' && !lastChapter(s)) {
@@ -222,7 +252,8 @@ function draw(s) {
   const { id, title, story, options } = structuredClone(choose(s, t))
   s.told.push(id)
   s.event = { id, title: fill(s, title), story: fill(s, story), options }
-  for (const o of options) o.text = fill(s, o.text)
+  for (const o of options)
+    for (const part of o.risk ? [o, o.risk.win, o.risk.lose] : [o]) part.text = fill(s, part.text)
   if (t !== 'secret') s.event.options = shuffle(options)
   else if (s.players[s.active].avatar === 3) for (const o of options) o.cash = Math.ceil(o.cash / 2)
 }
@@ -255,10 +286,11 @@ function settle(s, index, reason) {
   let title = e.title,
     text = o.text,
     note = ''
-  // Each line of the receipt is [label, cash, bond, income per stop].
+  // Each line of the receipt is [label, cash, bond, income per payday].
   const choice = ['Your choice', o.cash, o.bond, o.income],
     lines = [choice]
-  const skill = (i, cash, bond = 0, inc = 0) => has(s, i) && lines.push([names(i) + '’s skill', cash, bond, inc])
+  const skill = (i, cash, bond = 0, inc = 0) =>
+    has(s, i) && lines.push([names(i) + '’s skill', cash, bond, inc])
   const matched = reason === 'Agreed' || reason === 'In sync'
   depart(s, o)
   if (s.travel?.surprise) {
@@ -323,7 +355,7 @@ function settle(s, index, reason) {
     skill(6, 0, 5)
   }
   if (['fun', 'trip'].includes(o.tag)) skill(0, 15)
-  if (o.tag === 'build') skill(2, 0, 0, 5)
+  if (o.tag === 'build') skill(2, 0, 0, 10)
   if (t === 'chance') skill(8, 18)
   if (o.tag === 'fun') skill(9, 0, 5)
   if (o.tag === 'home') skill(10, 25)
@@ -350,13 +382,20 @@ function noDeal(s) {
     s.travel = { mode: 'visit', city, surprise: true }
     note = 'You couldn’t decide, so fate booked a trip for you.'
   }
-  record(s, { title: s.event.title, text, reason: 'No deal', lines: [['No deal', cash, bond, 0]], tag: '', note })
+  record(s, {
+    title: s.event.title,
+    text,
+    reason: 'No deal',
+    lines: [['No deal', cash, bond, 0]],
+    tag: '',
+    note,
+  })
 }
 export const wear = 5
 // Everything that happens at the end of every stop, whatever the outcome was.
 function record(s, { title, text, reason, lines, tag, note = '' }) {
-  const from = { bank: s.bank, bond: s.bond, income: s.income },
-    payday = s.income,
+  const payday = s.paid || 0,
+    from = { bank: s.bank - payday, bond: s.bond, income: s.income },
     sum = (i) => lines.reduce((v, line) => v + (line[i] || 0), 0)
   const cash = sum(1),
     inc = sum(3)
@@ -364,9 +403,8 @@ function record(s, { title, text, reason, lines, tag, note = '' }) {
     const eased = Math.min(3, -sum(2))
     lines.push([s.players.find((p) => p.avatar === 5).name + '’s skill', 0, eased, 0])
   }
-  s.bank += cash + payday
+  s.bank += cash
   s.income += inc
-  for (const player of s.players) player.wallet += player.avatar === 14 ? 6 : 3
   // Like rent, everyday life takes its share of the bond at every stop.
   s.bond = Math.max(0, Math.min(100, s.bond + sum(2)) - wear)
   const last = lastChapter(s) && s.pos === stops(s)
@@ -376,7 +414,12 @@ function record(s, { title, text, reason, lines, tag, note = '' }) {
     note +=
       (note && ' ') +
       'The bank called. ' +
-      expired.map((h) => h.who + ' secretly spent ₹' + h.cost + 'k of your shared money: ' + h.buy.toLowerCase() + '.').join(' ')
+      expired
+        .map(
+          (h) =>
+            h.who + ' secretly spent ₹' + h.cost + 'k of your shared money: ' + h.buy.toLowerCase() + '.',
+        )
+        .join(' ')
     const cost = has(s, 5) ? 6 * expired.length - 3 : 6 * expired.length
     lines.push(['A secret came out', 0, -cost, 0])
     s.bond = Math.max(0, s.bond - cost)
@@ -474,6 +517,12 @@ export function act(s, id, b, now = Date.now()) {
       s.initial = s.second = null
       s.travel = null
       s.luck = null
+      s.paid = null
+      if (crosses(end, s.from, s.pos)) {
+        s.paid = s.income
+        s.bank += s.income
+        for (const player of s.players) player.wallet += player.avatar === 14 ? 12 : 6
+      }
       draw(s)
       if (s.type === 'chance') settle(s, 0, 'Surprise')
       else s.phase = s.type === 'secret' ? 'personal' : 'vote'
@@ -484,7 +533,10 @@ export function act(s, id, b, now = Date.now()) {
       check(['vote', 'personal', 'talk'].includes(s.phase) && Number.isInteger(i) && s.event.options[i])
       if (s.phase === 'personal') {
         check(id === a)
-        check(i !== 0 || me.wallet + s.event.options[0].cash >= 0, 'You don’t have enough pocket money for that.')
+        check(
+          i !== 0 || me.wallet + s.event.options[0].cash >= 0,
+          'You don’t have enough pocket money for that.',
+        )
         settle(s, i, 'Secret')
         break
       }

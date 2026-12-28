@@ -2,25 +2,33 @@
 import { cities, card, o, placeName } from './cities.js'
 import { events, to } from './events.js'
 export { cities, placeName, events }
-// [name, job, what they're good at, pay per stop, code for the skill]
+// [name, job, what they're good at, pay per payday, code for the skill]
 export const cast = [
-  ['Kabir', 'Music producer', 'Get ₹15k extra whenever you choose something fun or a trip.', 26, 'fun'],
-  ['Maya', 'Photographer', 'Get ₹16k extra whenever you choose a trip.', 25, 'trip'],
-  ['Arjun', 'Founder', 'Every project you start pays ₹5k more per stop.', 22, 'build'],
-  ['Zoya', 'Tattoo artist', 'Your secret treats cost half and bring you closer.', 29, 'treat'],
-  ['Dev', 'Developer', 'You two start with ₹30k extra.', 31, 'start'],
-  ['Meera', 'Doctor', 'Whenever your bond drops, it drops by up to 3 less.', 28, 'heal'],
-  ['Kai', 'Surf coach', 'Every trip brings you 5 points closer.', 24, 'trip'],
-  ['Tara', 'Baker', 'Get ₹8k extra whenever you both pick the same answer first time.', 26, 'sync'],
-  ['Veer', 'Stunt coordinator', 'Get ₹18k extra on every Surprise stop.', 24, 'chance'],
-  ['Noor', 'Illustrator', 'Choosing something fun brings you 5 points closer.', 27, 'fun'],
-  ['Sid', 'Architect', 'Get ₹25k back whenever you spend on your home.', 29, 'home'],
-  ['Ira', 'Game designer', 'Get ₹24k extra whenever you win a Mind reader stop.', 28, 'match'],
-  ['Neel', 'Wildlife guide', 'Save up to ₹18k whenever you travel somewhere new.', 25, 'move'],
-  ['Riya', 'Mediator', 'Get 5 points closer whenever a second try ends in a deal.', 26, 'talk'],
-  ['Adi', 'Financial planner', 'Get ₹6k pocket money per stop instead of ₹3k.', 30, 'wallet'],
-  ['Nila', 'Stylist', 'Get ₹15k whenever either of you walks away from a secret treat.', 27, 'treat'],
+  ['Kabir', 'Music producer', 'Get ₹15k extra whenever you choose something fun or a trip.', 52, 'fun'],
+  ['Maya', 'Photographer', 'Get ₹16k extra whenever you choose a trip.', 50, 'trip'],
+  ['Arjun', 'Founder', 'Every project you start pays ₹10k more every payday.', 44, 'build'],
+  ['Zoya', 'Tattoo artist', 'Your secret treats cost half and bring you closer.', 58, 'treat'],
+  ['Dev', 'Developer', 'You two start with ₹30k extra.', 62, 'start'],
+  ['Meera', 'Doctor', 'Whenever your bond drops, it drops by up to 3 less.', 56, 'heal'],
+  ['Kai', 'Surf coach', 'Every trip brings you 5 points closer.', 48, 'trip'],
+  ['Tara', 'Baker', 'Get ₹8k extra whenever you both pick the same answer first time.', 52, 'sync'],
+  ['Veer', 'Stunt coordinator', 'Get ₹18k extra on every Surprise stop.', 48, 'chance'],
+  ['Noor', 'Illustrator', 'Choosing something fun brings you 5 points closer.', 54, 'fun'],
+  ['Sid', 'Architect', 'Get ₹25k back whenever you spend on your home.', 58, 'home'],
+  ['Ira', 'Game designer', 'Get ₹24k extra whenever you win a Mind reader stop.', 56, 'match'],
+  ['Neel', 'Wildlife guide', 'Save up to ₹18k whenever you travel somewhere new.', 50, 'move'],
+  ['Riya', 'Mediator', 'Get 5 points closer whenever a second try ends in a deal.', 52, 'talk'],
+  ['Adi', 'Financial planner', 'Get ₹12k pocket money every payday instead of ₹6k.', 60, 'wallet'],
+  ['Nila', 'Stylist', 'Get ₹15k whenever either of you walks away from a secret treat.', 54, 'treat'],
 ]
+// Payday marks are painted on the road just before the middle stop and the last stop of each chapter.
+// They are further apart than the longest spin, so nobody can cross two at once.
+export const paydays = (stops) => [stops / 2, stops]
+export const crosses = (stops, from, to) => paydays(stops).some((stop) => from < stop && to >= stop)
+// What a pair spends on rent, food and everything else between paydays
+export const bills = 72
+// The same things cost more as you get older and expect nicer ones.
+export const priced = (n, age) => Math.round(n * (0.9 + ((age - 21) / 44) * 1.1))
 export const modes = {
   quick: {
     name: 'Quick life',
@@ -53,13 +61,18 @@ export const modes = {
 export const types = {
   start: ['Start', 'flag', '#ffe08b', 'Where this chapter begins.'],
   choice: ['Life choice', 'signpost', '#ffab75', 'Something comes up. You both decide what to do.'],
-  career: ['Career', 'briefcase-business', '#7ed3a6', 'New jobs, big raises and brave exits. You both decide.'],
+  career: [
+    'Career',
+    'briefcase-business',
+    '#7ed3a6',
+    'New jobs, big raises and brave exits. You both decide.',
+  ],
   family: ['Family', 'baby', '#ffb9a3', 'Parents, kids, pets and cousins. You both decide.'],
   money: ['Money', 'piggy-bank', '#c4dc72', 'Bills, bargains and risky bets. You both decide.'],
   friends: ['Friends', 'party-popper', '#f7a8dc', 'Weddings, parties and favours. You both decide.'],
   health: ['Health', 'heart-pulse', '#74dccb', 'Look after yourselves, or don’t. You both decide.'],
   love: ['Us time', 'heart', '#ff8398', 'A moment for just the two of you. You both decide.'],
-  build: ['Side project', 'rocket', '#dfb48c', 'Spend now to earn more at every stop. You both decide.'],
+  build: ['Side project', 'rocket', '#dfb48c', 'Spend now to earn more every payday. You both decide.'],
   ticket: ['Travel', 'plane', '#7fb8ff', 'Choose a trip and the whole board can change.'],
   chance: ['Surprise', 'zap', '#ffda7b', 'Life just happens. Nothing to decide.'],
   secret: ['Secret treat', 'shopping-bag', '#c8a7ff', 'Only the person who landed here sees it and chooses.'],
@@ -76,13 +89,13 @@ export const goals = [
   ['Something of our own', 'Start # project(s) or business(es).', 'build', 2, 1],
   ['The good days', 'Choose something fun # times.', 'fun', 4, 2],
   ['In sync', 'Both pick the same answer first time, # times.', 'sync', 10, 5],
-  ['Room to breathe', 'Finish with ₹# lakh in shared money.', 'bank', 500, 200],
+  ['Room to breathe', 'Finish with ₹# lakh in shared money.', 'bank', 300, 200],
   ['Still got it', 'Finish with a bond of # or more.', 'bond', 80, 80],
-  ['Safety net', 'Save ₹#k of your own pocket money.', 'wallet', 75, 35],
+  ['Safety net', 'Save ₹#k of your own pocket money.', 'wallet', 60, 40],
   ['Full passport', 'Visit # different places.', 'places', 7, 4],
   ['Peacemaker', 'Disagree, then make a deal, # times.', 'deal', 3, 2],
   ['Full house', 'Put family first # time(s).', 'family', 2, 1],
-  ['Big earners', 'Reach ₹#k coming in at every stop.', 'income', 55, 32],
+  ['Big earners', 'Take home ₹#k or more every payday.', 'income', 80, 50],
   ['New career, who’s this?', 'Change jobs or move for work, # time(s) between you.', 'jobs', 2, 1],
   ['Lucky pants', 'Take # gamble(s).', 'risk', 2, 1],
 ]
@@ -171,7 +184,11 @@ export function opportunity(home, raise, pickCity, roll) {
     const b = pickCity('any')
     return card(
       'The map on the kitchen wall',
-      'You throw a dart each. One lands on ' + placeName(a) + ', the other on ' + placeName(b) + '. Only one of you was aiming.',
+      'You throw a dart each. One lands on ' +
+        placeName(a) +
+        ', the other on ' +
+        placeName(b) +
+        '. Only one of you was aiming.',
       move(a, raise),
       visit(b, 0.35),
       stay(home, 'Frame the map and stay', 0, 4),
@@ -225,7 +242,9 @@ export function departure(home, raise, away, pickCity, roll) {
     const a = pickCity('hills')
     return card(
       'The night train',
-      'It leaves in nine minutes. One half goes up to ' + placeName(a) + '. The other half goes down to the sea.',
+      'It leaves in nine minutes. One half goes up to ' +
+        placeName(a) +
+        '. The other half goes down to the sea.',
       visit(a, 0.3),
       to('beach', 'Sit in the seaside half', -14, 8),
       back,

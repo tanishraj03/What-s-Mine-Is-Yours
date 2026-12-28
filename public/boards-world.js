@@ -39,32 +39,21 @@ const tokyo = {
     // Tokyo Tower
     w.reserve(-1.8, 0.4, 1.9)
     const o = '#ff6b4a'
-    const leg = (y, h, a, b) => {
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const lean = Math.atan2(a - b, h)
-          box(
-            -1.8 + (sx * (a + b)) / 2,
-            y + h / 2,
-            0.4 + (sz * (a + b)) / 2,
-            0.2,
-            Math.hypot(h, a - b),
-            0.2,
-            o,
-            -sz * lean,
-            0,
-            sx * lean,
-          )
-        }
-      for (const s of [-1, 1]) {
-        box(-1.8, y + h, 0.4 + s * b, b * 2, 0.1, 0.1, c.chalk)
-        box(-1.8 + s * b, y + h, 0.4, 0.1, 0.1, b * 2, c.chalk)
-      }
-    }
-    leg(0, 1.5, 1.35, 0.85)
-    leg(1.5, 1.4, 0.85, 0.55)
-    leg(3.1, 1.5, 0.45, 0.26)
-    leg(4.6, 1, 0.26, 0.14)
+    k.pylon(
+      -1.8,
+      0.4,
+      [
+        [0, 1.35, 0.22],
+        [1, 0.98, 0.2],
+        [1.95, 0.72, 0.18],
+        [2.9, 0.54, 0.16],
+        [3.7, 0.38, 0.14],
+        [4.6, 0.26, 0.12],
+        [5.6, 0.12, 0.1],
+      ],
+      o,
+      c.chalk,
+    )
     box(-1.8, 3.02, 0.4, 1.5, 0.36, 1.5, c.chalk)
     lit(-1.8, 3.02, 0.4, 1.54, 0.16, 1.54, '#ffe9ae')
     disc(-1.8, 4.7, 0.4, 0.8, 0.2, 0.8, c.chalk)
@@ -185,34 +174,23 @@ const paris = {
     w.reserve(X, Z, 2.1)
     w.reserve(X, 3.4, 1.1)
     box(X, 0.03, 3, 1.9, 0.05, 3.2, '#cfe79f')
-    const leg = (y, h, a, b, t) => {
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const lean = Math.atan2(a - b, h)
-          box(
-            X + (sx * (a + b)) / 2,
-            y + h / 2,
-            Z + (sz * (a + b)) / 2,
-            t,
-            Math.hypot(h, a - b),
-            t,
-            iron,
-            -sz * lean,
-            0,
-            sx * lean,
-          )
-        }
-      for (let i = 1; i < 4; i++) {
-        const r = a + ((b - a) * i) / 4
-        for (const s of [-1, 1]) {
-          box(X, y + (h * i) / 4, Z + s * r, r * 2, 0.05, 0.05, '#b58a63')
-          box(X + s * r, y + (h * i) / 4, Z, 0.05, 0.05, r * 2, '#b58a63')
-        }
-      }
-    }
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) box(X + sx * 1.4, 0.12, Z + sz * 1.4, 0.7, 0.24, 0.7, '#e7d3ad')
-    leg(0.1, 1.4, 1.4, 0.92, 0.34)
+    k.pylon(
+      X,
+      Z,
+      [
+        [0.1, 1.4, 0.32],
+        [1.55, 0.95, 0.27],
+        [2.2, 0.72, 0.23],
+        [2.85, 0.54, 0.2],
+        [3.5, 0.39, 0.17],
+        [4.15, 0.27, 0.14],
+        [4.8, 0.18, 0.11],
+      ],
+      iron,
+      '#b58a63',
+    )
     for (const s of [-1, 1]) {
       k.at(X, 0.55, Z + s * 1.15, 0, 1, () => {
         for (let i = 0; i <= 10; i++)
@@ -246,9 +224,7 @@ const paris = {
       })
     }
     box(X, 1.56, Z, 2.2, 0.16, 2.2, '#8a6344')
-    leg(1.6, 1.2, 0.8, 0.5, 0.24)
     box(X, 2.86, Z, 1.3, 0.14, 1.3, '#8a6344')
-    leg(2.9, 1.8, 0.42, 0.16, 0.16)
     k.taper(X, 4.6, Z, 0.36, 1.5, 0.36, iron)
     box(X, 6.05, Z, 0.5, 0.18, 0.5, '#8a6344')
     disc(X, 6.6, Z, 0.07, 1, 0.07, iron)

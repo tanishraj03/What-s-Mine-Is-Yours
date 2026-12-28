@@ -85,6 +85,28 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
   // A line of bars through a list of points
   const wire = (points, thick, tone, target) =>
     points.slice(1).forEach((p, i) => bar(points[i], p, thick, tone, target))
+  // A square lattice tower. levels lists [height, half width, leg thickness] from the ground up.
+  function pylon(x, z, levels, tone, braceTone = tone) {
+    const corners = [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]
+    const at = ([y, half], c) => [x + corners[c % 4][0] * half, y, z + corners[c % 4][1] * half]
+    levels.forEach((level, i) => {
+      const next = levels[i + 1]
+      for (let c = 0; c < 4; c++) {
+        if (i) bar(at(level, c), at(level, c + 1), 0.06, braceTone)
+        if (!next) continue
+        bar(at(level, c), at(next, c), level[2], tone)
+        // Leave the foot of the tower open so it reads as an arch
+        if (!i) continue
+        bar(at(level, c), at(next, c + 1), 0.05, braceTone)
+        bar(at(level, c + 1), at(next, c), 0.05, braceTone)
+      }
+    })
+  }
   // Something that turns about its own axis, such as a big wheel. fn draws it around the origin.
   function turning(x, y, z, yaw, speed, fn) {
     const k = maker()
@@ -101,7 +123,12 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
     moving.push(s.update)
   }
   // Soft puffs that rise, grow and thin out
-  function smoke(x, y, z, { tone = '#fffaf2', size = 0.34, rise = 1.7, n = 5, speed = 0.22, drift = 0.5 } = {}) {
+  function smoke(
+    x,
+    y,
+    z,
+    { tone = '#fffaf2', size = 0.34, rise = 1.7, n = 5, speed = 0.22, drift = 0.5 } = {},
+  ) {
     const phase = rnd()
     herd('ball', Array(n).fill(tone), (i, t) => {
       const f = (t * speed + i / n + phase) % 1,
@@ -111,22 +138,26 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
   }
   // Fish or dolphins that leap out of the water and slip back in
   function leap(spots, tone = '#5f7f95', size = 0.5) {
-    herd('soft', spots.map(() => tone), (i, t) => {
-      const [x, z, dir = 1] = spots[i],
-        f = (t * 0.23 + i * 0.37) % 1,
-        a = f * 5
-      if (a > 1) return [x, -3, z, 0.01]
-      return [
-        x + dir * (a - 0.5) * 1.5 * size * 2,
-        -0.85 + Math.sin(a * pi) * 1.5 * size,
-        z,
-        size * 1.3,
-        size * 0.42,
-        size * 0.36,
-        dir > 0 ? 0 : pi,
-        Math.cos(a * pi) * 0.9,
-      ]
-    })
+    herd(
+      'soft',
+      spots.map(() => tone),
+      (i, t) => {
+        const [x, z, dir = 1] = spots[i],
+          f = (t * 0.23 + i * 0.37) % 1,
+          a = f * 5
+        if (a > 1) return [x, -3, z, 0.01]
+        return [
+          x + dir * (a - 0.5) * 1.5 * size * 2,
+          -0.85 + Math.sin(a * pi) * 1.5 * size,
+          z,
+          size * 1.3,
+          size * 0.42,
+          size * 0.36,
+          dir > 0 ? 0 : pi,
+          Math.cos(a * pi) * 0.9,
+        ]
+      },
+    )
   }
   // --- plants ---
   function tree(x, y, z, h = 1, kind = 'green') {
@@ -829,7 +860,11 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
       group.add(g)
       moving.push((t) => {
         const a = t * 0.35 + phase
-        g.position.set(x + Math.sin(a) * 1.8, -0.5 + Math.sin(t * 2 + phase) * 0.05, z + Math.cos(a * 2) * 0.35)
+        g.position.set(
+          x + Math.sin(a) * 1.8,
+          -0.5 + Math.sin(t * 2 + phase) * 0.05,
+          z + Math.cos(a * 2) * 0.35,
+        )
         g.rotation.y = Math.cos(a) > 0 ? 0.25 : pi - 0.25
         g.rotation.z = Math.sin(t * 1.7 + phase) * 0.12
       })
@@ -841,6 +876,7 @@ export function toolkit(m, { rnd, pick, night, group, moving }) {
     surfers,
     bar,
     wire,
+    pylon,
     turning,
     herd,
     smoke,

@@ -1,7 +1,8 @@
 import { T, stage, release, place } from './kit.js'
 import { world } from './places.js'
 import { character } from './people.js'
-import { types } from './deck.js'
+import { paydays, types } from './deck.js'
+import icons from './icons.js'
 
 const el = (id) => document.getElementById(id)
 let env,
@@ -27,7 +28,9 @@ let mode = 'home',
   still = false,
   angle = 0.36,
   turning = false,
-  baseAngle = 0
+  baseAngle = 0,
+  glide = null,
+  close = false
 const can = el('scene'),
   pins = el('pins')
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
@@ -49,8 +52,10 @@ function pinLabels() {
       node.style.height = Math.max(32, size * Math.sin(pitch)) + 'px'
       node.classList.toggle('current', i === stop)
       node.classList.toggle('done', i < stop)
+      node.classList.toggle('ahead', i > stop && i <= stop + 4)
     } else {
-      const [, x, y, z] = layout.marks[i - layout.stops.length]
+      const n = i - layout.stops.length,
+        [x, y, z] = n < layout.marks.length ? layout.marks[n].slice(1) : layout.pays[n - layout.marks.length]
       point = viewPoint(x, y + 0.41, z)
     }
     node.style.left = point[0] + 'px'
@@ -61,7 +66,7 @@ function tags() {
   pins.innerHTML =
     data.route
       .map((type, i) => {
-        const [name, , color] = types[type]
+        const [name, icon, color] = types[type]
         return (
           '<button class="stop" data-act="tile-' +
           i +
@@ -72,13 +77,17 @@ function tags() {
           ', ' +
           name +
           '"><span>' +
-          (i === 0 ? 'Start' : i === data.route.length - 1 ? 'Finish' : i) +
-          '</span><b>' +
+          (i === 0 ? 'Start' : i) +
+          '</span><b><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          icons[icon] +
+          '</svg>' +
           name +
           '</b></button>'
         )
       })
-      .join('') + layout.marks.map(([name]) => '<div class="landmark">' + name + '</div>').join('')
+      .join('') +
+    layout.marks.map(([name]) => '<div class="landmark">' + name + '</div>').join('') +
+    layout.pays.map(() => '<div class="payMark">Payday</div>').join('')
 }
 function bounds() {
   const box = [1e9, -1e9, 1e9, -1e9]
@@ -94,6 +103,17 @@ function bounds() {
   layout.marks.forEach(([, ...p]) => add(p, 0.9))
   const [a, b, d, e] = box
   return { x: (a + b) / 2, y: (d + e) / 2, w: b - a, h: e - d }
+}
+// How much of the screen the panels at the top and bottom cover
+let covered = [0.12, 0.25]
+function measure() {
+  const hud = document.querySelector('.hud'),
+    dock = document.querySelector('.dock')
+  if (hud && dock)
+    covered = [
+      hud.getBoundingClientRect().bottom / innerHeight,
+      1 - dock.getBoundingClientRect().top / innerHeight,
+    ]
 }
 function camera() {
   const w = innerWidth,
@@ -111,8 +131,10 @@ function camera() {
   if (home) span = height / zoom
   else {
     const f = bounds()
-    span = Math.max(f.h / (mode === 'board' ? 0.69 : h < 620 ? 0.7 : 0.765), (f.w / 0.93) * (h / w)) / zoom
-    low = f.y / span / zoom ** 2 - (mode === 'board' ? 0.02 / zoom : 0)
+    if (mode === 'board') measure()
+    const [above, below] = mode === 'board' ? covered : [0.1, h < 620 ? 0.2 : 0.135]
+    span = Math.max(f.h / (1 - above - below), (f.w / 0.93) * (h / w)) / zoom
+    low = f.y / span / zoom ** 2 - (below - above) / 2 / zoom
     side = f.x / ((span * w) / h) / zoom ** 2
   }
   env.setup(
@@ -170,32 +192,74 @@ function frame(t) {
   if (
     !env ||
     !layout ||
-    (!dirty && (reduce.matches || document.querySelector('.shade') || t - last < (travel ? 18 : 48)))
+    (!dirty &&
+      !glide &&
+      (reduce.matches || document.querySelector('.shade') || t - last < (travel ? 18 : 48)))
   )
     return
   last = t
+  if (glide) {
+    const f = clamp((t - glide.when) / glide.ms, 0, 1),
+      e = f * f * (3 - 2 * f),
+      at = (k) => glide.from[k] + (glide.to[k] - glide.from[k]) * e
+    ;[yaw, pitch, zoom, panX, panZ] = ['yaw', 'pitch', 'zoom', 'panX', 'panZ'].map(at)
+    dirty = true
+    if (f === 1) glide = null
+  }
   if (dirty) camera()
   placePawns(t)
   if (!reduce.matches) layout.moving.forEach((fn) => fn(t * 0.001))
   env.draw()
-  dirty = false
+  dirty = !!glide
 }
 function framePlayer() {
-  const [x, , z] = layout.stops[stop]
-  const factor = zoom < 2.5 ? 0.69 : 1
-  panX = x * factor
-  panZ = z * factor
+  const view = overview()
+  panX = view.panX
+  panZ = view.panZ
+}
+// The view that shows the whole board, or as much of it as a tall phone screen can fit.
+function overview() {
+  const home = mode === 'home',
+    view = { yaw: home ? 0.48 : 0.34, pitch: home ? 0.61 : 0.9, zoom: 1, panX: 0, panZ: 0 }
+  if (!home && innerWidth / innerHeight < 0.92) {
+    view.zoom = Math.max(1, Math.min(2.25, (0.89 * innerHeight) / innerWidth))
+    if (view.zoom > 1) {
+      // Keep the pair and everywhere they could land next in view
+      const near = layout.stops.slice(stop, stop + 5),
+        middle = (axis) => near.reduce((sum, p) => sum + p[axis], 0) / near.length
+      view.panX = middle(0)
+      view.panZ = middle(2)
+    }
+  }
+  return view
+}
+// Close in on the pair, leaving room underneath for the card that says where they landed.
+function closeUp(i = stop) {
+  const [x, , z] = layout.stops[i],
+    view = { yaw: 0.34, pitch: 0.78, zoom: clamp((span * zoom) / 19, 1, 6) },
+    down = (0.13 * 19) / Math.sin(view.pitch)
+  // On a phone held sideways the card sits on the right instead
+  const sideways = innerHeight < 560 && innerWidth > innerHeight,
+    [u, v] = sideways ? [9, -1] : [0, down]
+  view.panX = x + u * Math.cos(view.yaw) + v * Math.sin(view.yaw)
+  view.panZ = z - u * Math.sin(view.yaw) + v * Math.cos(view.yaw)
+  return view
+}
+function moveCamera(to, ms) {
+  if (reduce.matches) {
+    glide = null
+    ;({ yaw, pitch, zoom, panX, panZ } = to)
+  } else glide = { from: { yaw, pitch, zoom, panX, panZ }, to, ms, when: performance.now() }
+  dirty = true
+}
+export function focus(on) {
+  if (on === close) return
+  close = on
+  if (env && layout) moveCamera(on ? closeUp() : overview(), on ? 700 : 900)
 }
 function reset() {
-  const home = mode === 'home'
-  yaw = home ? 0.48 : 0.34
-  pitch = home ? 0.61 : 0.9
-  zoom = 1
-  panX = panZ = 0
-  if (!home && innerWidth / innerHeight < 0.92) {
-    zoom = Math.max(1, Math.min(2.25, (0.89 * innerHeight) / innerWidth))
-    if (zoom > 1) framePlayer()
-  }
+  glide = null
+  ;({ yaw, pitch, zoom, panX, panZ } = close ? closeUp() : overview())
   dirty = true
 }
 function moveToCurrent() {
@@ -206,6 +270,7 @@ function moveToCurrent() {
 }
 export function viewControl(action) {
   if (!env) return
+  glide = null
   if (action === 'reset') reset()
   if (action === 'follow') moveToCurrent()
   if (action === 'plus' || action === 'minus')
@@ -228,7 +293,8 @@ export function walk(i) {
   }
   travel = { start: stop, when: performance.now() }
   stop = i
-  if (zoom > 1.1) framePlayer()
+  if (close) moveCamera(closeUp(), 460)
+  else if (zoom > 1.1) framePlayer()
   dirty = true
 }
 function fallback() {
@@ -241,7 +307,7 @@ function fallback() {
         n = i % 4
       return (
         '<button style="top:' +
-        (29 + row * 14) +
+        (25 + row * 11) +
         '%;left:' +
         (14 + (row % 2 ? 3 - n : n) * 24) +
         '%;background:' +
@@ -252,7 +318,9 @@ function fallback() {
         (i === stop ? 'You' : i) +
         '<small>' +
         name +
-        '</small></button>'
+        '</small>' +
+        (paydays(data.route.length - 1).includes(i) ? '<u>Payday</u>' : '') +
+        '</button>'
       )
     })
     .join('')
@@ -288,6 +356,7 @@ export function display(next) {
     return
   }
   if (changed || !layout) {
+    close = false
     if (layout) release(layout.group)
     layout = world(next.city, next.route, next.seed)
     env.scene.add(layout.group)
@@ -295,7 +364,7 @@ export function display(next) {
     pins.className = ''
     tags()
     reset()
-  } else if (moved && zoom > 1.1) framePlayer()
+  } else if (moved && zoom > 1.1 && !close) framePlayer()
   if (swap) {
     actors.forEach(release)
     actors = next.cast.map((i) => character(i))
@@ -340,8 +409,27 @@ export function showPerson(i) {
   dirty = true
 }
 const wrap = el('diorama')
+// Two fingers zoom, one finger moves
+const fingers = new Map()
+let pinch = null
+const apart = () => {
+  const [a, b] = [...fingers.values()]
+  return Math.hypot(a.x - b.x, a.y - b.y) || 1
+}
+function lift(e) {
+  fingers.delete(e.pointerId)
+  pinch = null
+  pointer = null
+}
 wrap.addEventListener('pointerdown', (e) => {
   if (mode === 'home' || !env) return
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (fingers.size === 2) {
+    pinch = { zoom, apart: apart() }
+    pointer = null
+    glide = null
+    return
+  }
   pointer = {
     x: e.clientX,
     y: e.clientY,
@@ -353,8 +441,15 @@ wrap.addEventListener('pointerdown', (e) => {
     pan: e.shiftKey || e.button === 2,
   }
   drag = false
+  glide = null
 })
 wrap.addEventListener('pointermove', (e) => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pinch && fingers.size === 2) {
+    zoom = clamp((pinch.zoom * apart()) / pinch.apart, 0.79, 6)
+    dirty = true
+    return
+  }
   if (!pointer || pointer.id !== e.pointerId) return
   const dx = e.clientX - pointer.x,
     dy = e.clientY - pointer.y
@@ -371,13 +466,14 @@ wrap.addEventListener('pointermove', (e) => {
   }
   dirty = true
 })
-window.addEventListener('pointerup', () => (pointer = null))
-wrap.addEventListener('pointercancel', () => (pointer = null))
+window.addEventListener('pointerup', lift)
+window.addEventListener('pointercancel', lift)
 wrap.addEventListener('contextmenu', (e) => e.preventDefault())
 wrap.addEventListener(
   'wheel',
   (e) => {
     if (mode === 'home') return
+    glide = null
     e.preventDefault()
     zoom = clamp(zoom * Math.exp(-e.deltaY * 0.001), 0.79, 6)
     dirty = true

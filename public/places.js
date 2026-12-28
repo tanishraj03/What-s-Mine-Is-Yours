@@ -4,7 +4,7 @@ import { toolkit, c } from './build.js'
 import { plateau, trace, noise } from './terrain.js'
 import { water } from './water.js'
 import { populate } from './life.js'
-import { types } from './deck.js'
+import { paydays, types } from './deck.js'
 import icons from './icons.js'
 import india from './boards-india.js'
 import abroad from './boards-world.js'
@@ -239,6 +239,37 @@ export function world(city, route, seed = 0) {
     const [x, y, z] = trail[i]
     if (farStop(x, z) > 1.45) disc(x, y + 0.075, z, 0.2, 0.03, 0.2, road.dash)
   }
+  // Payday marks: a gold and white line across the road, with a coin on a post at each end
+  const pays = paydays(count).map((stop) => {
+    const i = Math.round((index[stop - 1] + index[stop]) / 2),
+      [x, y, z] = trail[i],
+      [nx, nz] = normals[i],
+      yaw = Math.atan2(nx, nz)
+    for (let a = 0; a < 2; a++)
+      for (let b = 0; b < 6; b++) {
+        const across = ((b - 2.5) / 6) * road.width,
+          along = (a - 0.5) * 0.26
+        box(
+          x + nx * across - nz * along,
+          y + 0.085,
+          z + nz * across + nx * along,
+          0.26,
+          0.05,
+          road.width / 6,
+          (a + b) % 2 ? '#ffffff' : '#ffc02e',
+          0,
+          yaw,
+        )
+      }
+    for (const k of [-1, 1]) {
+      const px = x + nx * k * (road.width / 2 + 0.2),
+        pz = z + nz * k * (road.width / 2 + 0.2)
+      disc(px, y + 0.45, pz, 0.1, 0.9, 0.1, c.deep)
+      disc(px, y + 1.02, pz, 0.46, 0.1, 0.46, '#ffc02e', Math.PI / 2)
+      disc(px, y + 1.02, pz, 0.3, 0.13, 0.3, '#ffe28a', Math.PI / 2)
+    }
+    return [x, y, z]
+  })
   route.forEach((type, i) => {
     const [x, y, z] = stops[i],
       [, icon, color] = types[type],
@@ -316,7 +347,8 @@ export function world(city, route, seed = 0) {
     },
     clear,
     // Nothing is standing within r of this point
-    open: (x, z, r) => taken.every(([a, b, s]) => Math.hypot(a - x, b - z) > s + r) && farStop(x, z) > 1.35 + r,
+    open: (x, z, r) =>
+      taken.every(([a, b, s]) => Math.hypot(a - x, b - z) > s + r) && farStop(x, z) > 1.35 + r,
     trail,
     stops,
     // Regular blocks. fn receives x, y, z and the tallest height that keeps stops visible.
@@ -391,6 +423,7 @@ export function world(city, route, seed = 0) {
     stops: stops.map(turn),
     trail: trail.map(turn),
     index,
+    pays: pays.map(turn),
     marks: spec.marks.map(([name, x, y, z]) => [name, x * flip, y, z]),
   }
 }

@@ -933,7 +933,8 @@ const kolkata = {
         const up = i < -4 || (i >= 0 && i < 4)
         k.bar(up ? foot : peak, up ? [x + 0.82, top(i + 1), z] : [x + 0.82, 1.12, z], 0.07, steel)
       }
-    for (const i of [-5, -4, -3, 3, 4, 5]) k.bar([i * 0.82, top(i), z0 - 0.72], [i * 0.82, top(i), z0 + 0.72], 0.1, steel)
+    for (const i of [-5, -4, -3, 3, 4, 5])
+      k.bar([i * 0.82, top(i), z0 - 0.72], [i * 0.82, top(i), z0 + 0.72], 0.1, steel)
     for (const i of [-4, 4]) box(i * 0.82, 2.6, z0, 0.16, 0.16, 1.44, steel)
     for (const a of [-3.28, 3.28]) box(a, 0.1, z0, 0.9, 1.6, 2, '#c7b79c')
     k.drive(
@@ -1118,12 +1119,28 @@ const varanasi = {
     k.boat('row', -12, 11.6, c.red, 0, [[12, 11.8]])
     // Leaf lamps drifting downstream
     const diyas = Array.from({ length: 44 }, () => [rnd() * 34, 8.9 + rnd() * 3.4, 0.12 + rnd() * 0.12])
-    const drift = (y, ...size) => (i, t) => {
-      const [x, z, speed] = diyas[i]
-      return [((x + t * speed) % 34) - 17, y + Math.sin(t * 1.6 + i) * 0.02, z + Math.sin(t * 0.3 + i) * 0.2, ...size]
-    }
-    k.herd('disc', diyas.map(() => '#ff8a4c'), drift(-0.55, 0.2, 0.05, 0.2))
-    k.herd('bulb', diyas.map(() => '#fff0a0'), drift(-0.45, 0.09, 0.14, 0.09), true)
+    const drift =
+      (y, ...size) =>
+      (i, t) => {
+        const [x, z, speed] = diyas[i]
+        return [
+          ((x + t * speed) % 34) - 17,
+          y + Math.sin(t * 1.6 + i) * 0.02,
+          z + Math.sin(t * 0.3 + i) * 0.2,
+          ...size,
+        ]
+      }
+    k.herd(
+      'disc',
+      diyas.map(() => '#ff8a4c'),
+      drift(-0.55, 0.2, 0.05, 0.2),
+    )
+    k.herd(
+      'bulb',
+      diyas.map(() => '#fff0a0'),
+      drift(-0.45, 0.09, 0.14, 0.09),
+      true,
+    )
     w.scatter(10, 0.4, (x, yy, z) =>
       mix(rnd, [1, () => k.tree(x, yy, z, 0.8)], [1, () => k.park('cow', x, yy, z, rnd() * 6)]),
     )
