@@ -39,12 +39,43 @@ async function store(code, old, next) {
   memory.set(name, { value: next, expires: Date.now() + ttl * 1000 })
   return true
 }
+// During a race, each device leaves its own running score here and picks up the other one. It sits next to
+// the room so two busy players never fight over the same record.
+async function live(code, b) {
+  const raw = await store(code)
+  if (!raw) throw Error('Room not found or expired.')
+  const r = JSON.parse(raw),
+    id = r.keys.indexOf(b.token)
+  if (id === -1) throw Error('This session belongs to a different browser.')
+  const { n, at, over } = b,
+    fine = Number.isInteger(n) && n >= 0 && n < 10000,
+    spot = Array.isArray(at) && at.length === 2 && at.every((v) => Number.isFinite(v) && Math.abs(v) < 1000)
+  if (!fine || r.game.phase !== 'play') return { rival: null }
+  const mine = JSON.stringify({ n, at: spot ? at.map(Math.round) : null, over: over === true }),
+    name = (who) => 'wmiy:live:' + code + ':' + r.game.turn + ':' + who
+  let theirs
+  if (url && key)
+    theirs = await redis(
+      'EVAL',
+      "redis.call('SET',KEYS[1],ARGV[1],'EX',120); return redis.call('GET',KEYS[2])",
+      2,
+      name(id),
+      name(1 - id),
+      mine,
+    )
+  else {
+    memory.set(name(id), { value: mine, expires: Date.now() + 120000 })
+    theirs = memory.get(name(1 - id))?.value
+  }
+  return { rival: theirs ? JSON.parse(theirs) : null }
+}
 export async function room(b) {
   let code = String(b.code || '')
     .trim()
     .toUpperCase()
   if (b.action === 'create') code = newCode()
   if (!/^[A-Z2-9]{6}$/.test(code)) throw Error('Enter the six-character room code.')
+  if (b.action === 'live') return live(code, b)
   for (let retry = 0; retry < 6; retry++) {
     const old = b.action === 'create' ? undefined : await store(code)
     if (!old && b.action !== 'create') throw Error('Room not found or expired.')

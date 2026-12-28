@@ -48,7 +48,18 @@ A card appears after every move to say what you landed on, where you are and how
 
 ## Mini games
 
-There are ten kinds, and they rotate: mind reader, how well do you know me, you or me, split or steal, stand-off, a quiz about the city you're in, and four quick skill games (reflexes, timing, memory and speed) with a different theme in each city. Winning a competitive one earns **the last word**: the next time you disagree, your first answer can simply win, for 8 bond.
+Every mini game is a contest with a winner, and a pair never repeats one until they've played them all. Many cities have their own version, like kites over Old Delhi or a maze in the Grand Bazaar.
+
+| | Games | One device | Two devices |
+| --- | --- | --- | --- |
+| **At the same time** | Tower builder, Kite dash, Rush hour, Street cricket, Mango catch, Snake, Maze race, Brick breaker, Sky hop, Fruit slice, Swat!, Carrom | Split screen | Live, each on your own screen, with the other player's score and position |
+| **In one picture** | Air hockey, Sumo push, Light trails, Quick hands | Yes | No |
+| **Taking turns** | Four in a row, Dots and boxes, The last chilli, Thin ice, Matching pairs, Gem hunt, Mancala | Yes | Yes |
+| **Secret boards** | Battleships | No | Yes |
+
+That's 23 on a shared phone or tablet, and 20 on two devices. A shared computer gets 20: one player uses WASD and Space, the other the arrow keys and Enter, so Fruit slice, Swat! and Carrom are left out because they need a finger each.
+
+The winner earns **the last word**: the next time you disagree, their first answer can simply win, for 8 bond.
 
 ## Powers
 
@@ -95,7 +106,7 @@ The 3D view uses WebGL 2. Browsers without it get a simplified 2D board and char
 3. The second player chooses another character and a different dream. The board opens on both screens, and the host spins first. Each spin moves the pair along one shared timeline.
 4. On joint decisions each player votes on their own device. Matching votes apply immediately. If you disagree, you both get one more secret vote, as described above. Both players must continue after seeing a result.
 
-For a shared screen, select **Play on this device**. Pass the device for each vote and mini game, and look away while the other player answers.
+For a shared screen, select **Play on this device**. Pass the device for each vote, and look away while the other player answers. Mini games are played together on the same screen.
 
 ## GitHub and Vercel
 
@@ -119,8 +130,8 @@ Without credentials, the development server keeps rooms in memory until restart.
 
 - Each browser stores its own seat token and recent room locally. Select **Continue your game** in the original browser. To revisit a different saved seat, use that room's code in the original browser. Clearing site storage loses that seat. A new browser cannot reclaim an occupied seat with the room code alone.
 - Each online room expires seven days after its most recent write. Leaving does not pause a second vote. The server resolves an elapsed deadline on the next request.
-- Online seats use opaque random tokens. The first guest with the code can take the second seat. Open answers, temptations, hidden secrets, quiz answers and upcoming follow-ups are filtered server-side until their reveal. The room stores player names and game actions. Rooms saved by earlier versions keep working: players get their character's usual dream, and a half-finished decision is spun again. Local play relies on player discretion.
-- A visible online tab polls every 1.5 seconds. Public traffic consumes Vercel and Redis quotas. Before opening this to a large public audience, configure request limits and usage alerts. No account system, remote voice chat or moderation service is included.
+- Online seats use opaque random tokens. The first guest with the code can take the second seat. Open answers, temptations, hidden secrets, face-down cards, enemy fleets and upcoming follow-ups are filtered server-side until their reveal. The room stores player names and game actions. Rooms saved by earlier versions keep working: players get their character's usual dream, and a half-finished decision is spun again. Local play relies on player discretion.
+- A visible online tab polls every 1.5 seconds, or twice as often while waiting in a mini game. During a live race each device swaps scores about 1.5 times a second. Public traffic consumes Vercel and Redis quotas. Before opening this to a large public audience, configure request limits and usage alerts. No account system, remote voice chat or moderation service is included.
 
 ## Game rules and customisation
 
@@ -128,10 +139,11 @@ Everyday life takes 4 bond at every stop, so keep earning it back.
 
 The spinner advances one to four spaces, stopping at chapter ends. New games draw fresh stops and events.
 
-- Edit stories and their follow-ups in `public/events.js`, city stories, quizzes and skill game themes in `public/local.js`, and the other mini games in `public/games.js`. Characters, powers, dreams, game lengths, stop types, paydays and prices are in `public/deck.js`. Add new stories to the end of their list, because browsers remember them by position. Money values use thousands of rupees.
+- Edit stories and their follow-ups in `public/events.js`, and city stories in `public/local.js`. Characters, powers, dreams, game lengths, stop types, paydays and prices are in `public/deck.js`. Add new stories to the end of their list, because browsers remember them by position. Money values use thousands of rupees.
 - Edit each city's jobs and prices in `public/cities.js`. Its order matches `public/local.js` and the boards in `public/boards-india.js` followed by `public/boards-world.js`. Add new cities to the end of every list, because saved games refer to them by position, and add a matching `public/assets/<number>.webp` thumbnail.
+- The list of mini games is in `public/games.js`. Add new ones to the end. The action games are in `public/arcade.js`. The turn-based ones have their rules in `public/duels.js`, which the server also runs, and their boards in `public/tables.js`.
 - Shared logic, server-side privacy and scoring live in `public/game.js`.
-- Screens and layouts live in `public/app.js` and `public/style.css`, the skill games in `public/play.js` and the final story in `public/ending.js`.
+- Screens and layouts live in `public/app.js` and `public/style.css`, and the final story in `public/ending.js`.
 - The Node adapter and Redis compare-and-swap operation are in `api/room.js`. The adapter rechecks concurrent actions so two simultaneous votes cannot overwrite one another.
 - `public/places.js` turns a board description into a 3D scene, using terrain from `public/terrain.js` and props from `public/build.js`. Characters are in `public/people.js`. Camera and animation code lives in `public/view.js`, with shared geometry in `public/kit.js`, moving water in `public/water.js` and pedestrians, clouds and fish in `public/life.js`. The portrait assets are renders of the character models.
 - Three.js r180, fonts, Lucide icons and the QR generator are bundled locally with their notices in `public/assets`. The original `wmiy` storage keys keep existing game links and seats valid.

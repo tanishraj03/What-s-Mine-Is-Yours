@@ -1,11 +1,10 @@
-// What makes each city different: two dilemmas that could only happen there, a mini game and a quiz question.
-// Same order as cities.js. The first quiz answer is the right one; they're shuffled when drawn.
+// What makes each city different: two dilemmas that could only happen there, and its own version of a
+// mini game: [which game, title, story]. Same order as cities.js.
 import { card } from './events.js'
 
-const place = (first, second, [game, title, story, go], [question, ...answers]) => ({
+const place = (first, second, [game, title, story]) => ({
   cards: [card(...first), card(...second)],
-  game: { game, title, story, go },
-  quiz: { question, answers },
+  game: { game, title, story },
 })
 
 export const places = [
@@ -54,12 +53,10 @@ export const places = [
       ],
     ],
     [
-      'react',
-      'Green light at Silk Board',
-      'You have waited forty minutes for this light. Tap the moment it turns green.',
-      'Go go go!',
+      'traffic',
+      'Silk Board, 6 pm',
+      'Four hundred scooters, two hundred cars and one signal that doesn’t work.',
     ],
-    ['Who founded Bengaluru in 1537?', 'Kempe Gowda', 'Tipu Sultan', 'Krishnadevaraya'],
   ),
   // Mulki
   place(
@@ -81,13 +78,7 @@ export const places = [
         ['Buy a small piece yourselves', -80, 5, 'home+3', { gives: 'home' }],
       ],
     ],
-    [
-      'timing',
-      'Stand up now!',
-      'The wave is right behind you. Stop the marker in the green to stand up on the board.',
-      'Stand up!',
-    ],
-    ['Which river meets the sea at Mulki?', 'The Shambhavi', 'The Kaveri', 'The Periyar'],
+    ['hop', 'The coconut tree', 'The best ones are at the top. Obviously.'],
   ),
   // Mumbai
   place(
@@ -109,18 +100,7 @@ export const places = [
         ['Turn down fame for a vada pav', 0, 8, 'family+1 joy+1'],
       ],
     ],
-    [
-      'timing',
-      'The 8:42 to Churchgate',
-      'It won’t stop for long. Stop the marker in the green to jump on.',
-      'Jump on!',
-    ],
-    [
-      'What do people call Marine Drive when it’s lit up at night?',
-      'The Queen’s Necklace',
-      'The Silver Mile',
-      'The Pearl Road',
-    ],
+    ['cricket', 'Gully cricket', 'The whole lane has stopped to watch. Don’t break Mrs D’Souza’s window.'],
   ),
   // Munnar
   place(
@@ -155,16 +135,9 @@ export const places = [
       ],
     ],
     [
-      'mash',
-      'Two leaves and a bud',
-      'The rain is coming. Pick as much tea as you can before it does.',
-      'Pick!',
-    ],
-    [
-      'Which flower turns these hills blue once every twelve years?',
-      'Neelakurinji',
-      'Blue lotus',
-      'Jacaranda',
+      'catch',
+      'The tea estate picnic',
+      'It’s windy on the hill and lunch is getting away. Don’t catch the chillies.',
     ],
   ),
   // Udaipur
@@ -188,12 +161,10 @@ export const places = [
       ],
     ],
     [
-      'memory',
-      'The royal thali',
-      'The prince’s cook will quiz you. Remember every dish, then spot the one that vanished.',
-      'Ready',
+      'maze',
+      'Lost in the City Palace',
+      'The tour left without you. There are eleven courtyards and one exit.',
     ],
-    ['Which James Bond film was shot in Udaipur?', 'Octopussy', 'Goldfinger', 'Moonraker'],
   ),
   // Goa
   place(
@@ -215,13 +186,7 @@ export const places = [
         ['Both asleep by ten', 0, 4, 'family+1'],
       ],
     ],
-    [
-      'timing',
-      'Beach cricket',
-      'Last ball. Four to win. Stop the marker in the green to hit it into the sea.',
-      'Swing!',
-    ],
-    ['Which country ruled Goa until 1961?', 'Portugal', 'France', 'The Netherlands'],
+    ['hop', 'Up the lighthouse', 'The sun sets in under a minute and the stairs are missing.'],
   ),
   // Delhi
   place(
@@ -255,13 +220,7 @@ export const places = [
         ['Plant a thousand trees', -22, 7, 'good+3'],
       ],
     ],
-    [
-      'mash',
-      'The golgappa challenge',
-      'The man won’t stop serving. Neither will you. Tap to eat as many as you can.',
-      'Eat!',
-    ],
-    ['Roughly how tall is the Qutub Minar?', '73 metres', '43 metres', '120 metres'],
+    ['kite', 'Independence Day kites', 'Every roof in Old Delhi has one up. Yours has to stay up longest.'],
   ),
   // Kolkata
   place(
@@ -307,18 +266,7 @@ export const places = [
         ['Order more fish fry', -5, 5, 'joy+1'],
       ],
     ],
-    [
-      'memory',
-      'The sweet shop test',
-      'Mishti, sandesh, rosogolla. The owner hides one. Which one is missing?',
-      'Ready',
-    ],
-    [
-      'How many nuts and bolts hold the Howrah Bridge together?',
-      'None. It’s riveted',
-      'About 26,000',
-      'Over a million',
-    ],
+    ['snake', 'The longest tram', 'It started with one carriage. Everybody in Kolkata wants to get on.'],
   ),
   // Varanasi
   place(
@@ -341,12 +289,10 @@ export const places = [
       ],
     ],
     [
-      'mash',
-      'Row for the ghat',
-      'The evening ceremony starts in six seconds and you’re in the middle of the river. Row!',
-      'Row!',
+      'mancala',
+      'Seeds on the ghat',
+      'An old man has set out the cups. He’s seen better players than you two.',
     ],
-    ['Which way does the Ganga flow at Varanasi?', 'North', 'South', 'West'],
   ),
   // Jaipur
   place(
@@ -380,13 +326,7 @@ export const places = [
         ['Ask your cousin what she wants', 0, 9, 'good+2 family+1'],
       ],
     ],
-    ['react', 'Cut the kite', 'It’s kite festival. The moment their string goes tight, pull!', 'Pull!'],
-    [
-      'Why was Jaipur painted pink in 1876?',
-      'To welcome a royal visitor',
-      'To keep houses cool',
-      'A paint maker’s mistake',
-    ],
+    ['kite', 'Makar Sankranti', 'It’s kite festival and the sky is full. Find a way through.'],
   ),
   // Leh
   place(
@@ -408,13 +348,7 @@ export const places = [
         ['“Is this a trick?”', 0, 3, 'joy+1'],
       ],
     ],
-    [
-      'timing',
-      'Thin air',
-      'Breathe in, breathe out. Stop the marker in the green to catch your breath at 5,300 metres.',
-      'Breathe',
-    ],
-    ['Which lake near Leh appears at the end of “3 Idiots”?', 'Pangong', 'Dal', 'Chilika'],
+    ['ice', 'Pangong in March', 'People say you can still walk on the lake. People say a lot of things.'],
   ),
   // Hampi
   place(
@@ -437,12 +371,10 @@ export const places = [
       ],
     ],
     [
-      'react',
-      'The monkey has your phone',
-      'He’s holding it over a cliff. Grab it the second he looks away.',
-      'Grab it!',
+      'gems',
+      'The buried bazaar',
+      'They sold diamonds on this street five hundred years ago. A few got dropped.',
     ],
-    ['Hampi was the capital of which empire?', 'Vijayanagara', 'Maurya', 'Chola'],
   ),
   // Tokyo
   place(
@@ -464,8 +396,7 @@ export const places = [
         ['Karaoke until the first train', -20, 9, 'joy+3'],
       ],
     ],
-    ['memory', 'The sushi belt', 'The plates go by once. One of them won’t come back. Which one?', 'Ready'],
-    ['What was Tokyo called before 1868?', 'Edo', 'Kyoto', 'Osaka'],
+    ['tower', 'Tokyo, going up', 'The site is the size of a parking space. So: up.'],
   ),
   // Paris
   place(
@@ -499,13 +430,7 @@ export const places = [
         ['Leave, and shout about it by the river', 0, 6, 'world+1'],
       ],
     ],
-    [
-      'timing',
-      'The perfect soufflé',
-      'Too early and it’s soup. Too late and it’s a hat. Take it out in the green.',
-      'Out!',
-    ],
-    ['How long was the Eiffel Tower meant to stay up?', '20 years', '100 years', 'Forever'],
+    ['pairs', 'The macaron box', 'She arranged them by flavour. You closed the lid too fast.'],
   ),
   // New York
   place(
@@ -527,8 +452,7 @@ export const places = [
         ['Keep it. This is New York', 170, -8, 'good-3 career+1'],
       ],
     ],
-    ['react', 'Taxi!', 'Forty people want this cab. The second the light comes on, wave.', 'TAXI!'],
-    ['What colour was the Statue of Liberty when it arrived?', 'Copper brown', 'Green', 'White'],
+    ['tower', 'One more floor', 'It’s Manhattan. Nobody ever stopped at enough.'],
   ),
   // London
   place(
@@ -562,13 +486,7 @@ export const places = [
         ['Compliment the scones', 0, -5, 'career+1 good-1'],
       ],
     ],
-    [
-      'timing',
-      'Mind the gap',
-      'The doors are closing. Stop the marker in the green to make the last Tube.',
-      'Jump!',
-    ],
-    ['What is Big Ben, strictly speaking?', 'The bell', 'The clock', 'The tower'],
+    ['traffic', 'The wrong side of the road', 'You hired the car. You did not think about the buses.'],
   ),
   // Istanbul
   place(
@@ -590,13 +508,7 @@ export const places = [
         ['Find each one a home', -8, 4, 'good+2 joy-1'],
       ],
     ],
-    [
-      'react',
-      'The ice-cream trick',
-      'He’ll pretend to hand you the cone eleven times. Grab it the one time it’s real.',
-      'Grab it!',
-    ],
-    ['Istanbul sits on which two continents?', 'Europe and Asia', 'Asia and Africa', 'Europe and Africa'],
+    ['maze', 'The Grand Bazaar', 'Four thousand shops. You came in for one lamp.'],
   ),
   // Cairo
   place(
@@ -630,13 +542,7 @@ export const places = [
         ['Buy ten postcards', -5, -2, 'good+1'],
       ],
     ],
-    [
-      'memory',
-      'The bazaar',
-      'Lamps, spices, scarabs. The stallholder swaps one away. Which one’s gone?',
-      'Ready',
-    ],
-    ['About how old is the Great Pyramid?', '4,500 years', '2,000 years', '9,000 years'],
+    ['gems', 'The dig', 'The professor has gone for tea. The brushes are right there.'],
   ),
   // Bali
   place(
@@ -658,18 +564,7 @@ export const places = [
         ['Leave, and leave it nicer', -10, 5, 'good+2 world+1'],
       ],
     ],
-    [
-      'timing',
-      'Tree pose',
-      'On one leg, on a paddleboard. Stop the marker in the green to stay up.',
-      'Hold it',
-    ],
-    [
-      'What does Bali do on Nyepi, its new year?',
-      'Goes silent for a day',
-      'Throws water',
-      'Sets off fireworks',
-    ],
+    ['catch', 'Fruit offerings', 'The monkeys are throwing it back at you.'],
   ),
   // Rio
   place(
@@ -691,8 +586,7 @@ export const places = [
         ['Give him the camera', -34, 8, 'good+3 joy+1'],
       ],
     ],
-    ['mash', 'Samba feet', 'The drums are getting faster. So must you. Tap to keep up.', 'Dance!'],
-    ['Which mountain does Christ the Redeemer stand on?', 'Corcovado', 'Sugarloaf', 'Table Mountain'],
+    ['bricks', 'Free kick on Copacabana', 'They’ve built a wall. You’ve got a ball.'],
   ),
   // Reykjavik
   place(
@@ -714,18 +608,7 @@ export const places = [
         ['Check everyone else’s', 0, 1, 'joy+2 good-1'],
       ],
     ],
-    [
-      'react',
-      'The geyser',
-      'It’s bubbling. It’s nothing. It’s bubbling. Take the photo the second it blows.',
-      'Now!',
-    ],
-    [
-      'Where do most Icelandic surnames come from?',
-      'A parent’s first name',
-      'A family farm',
-      'The day you were born',
-    ],
+    ['ice', 'The glacier lagoon', 'The guide said stay on the path. There is no path.'],
   ),
   // Santorini
   place(
@@ -747,8 +630,7 @@ export const places = [
         ['Ride him. It’s on the list', -8, -5, 'world+2 good-2'],
       ],
     ],
-    ['mash', '588 steps', 'The sunset is at the top and you’re at the bottom. Run!', 'Climb!'],
-    ['What gave Santorini its curved shape?', 'A volcano', 'An earthquake', 'A glacier'],
+    ['hop', '588 steps', 'The sunset is at the top. You’re at the bottom.'],
   ),
   // Dubai
   place(
@@ -782,13 +664,7 @@ export const places = [
         ['Forget it, like he asked', 0, -8, 'good-3'],
       ],
     ],
-    [
-      'react',
-      'The high-speed lift',
-      'Floor 1 to floor 124 in a minute. Hit the button exactly when it lights up.',
-      'Now!',
-    ],
-    ['Roughly how many floors does the Burj Khalifa have?', '160', '100', '220'],
+    ['tower', 'The tallest one yet', 'Dubai has asked for something bigger. Again.'],
   ),
   // Sydney
   place(
@@ -810,13 +686,7 @@ export const places = [
         ['Join in', 0, 9, 'joy+2 good-1'],
       ],
     ],
-    [
-      'timing',
-      'Bondi’s biggest wave',
-      'It’s taller than your building. Stop the marker in the green to ride it.',
-      'Ride it!',
-    ],
-    ['Where was the architect of the Sydney Opera House from?', 'Denmark', 'Australia', 'Italy'],
+    ['cricket', 'Backyard cricket', 'It’s Sydney, it’s summer, and the bin is the wicket.'],
   ),
 ]
 places.forEach((p, i) => p.cards.forEach((e, n) => (e.id = 'local' + n + '@' + i)))

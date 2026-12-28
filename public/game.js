@@ -20,7 +20,8 @@ import {
   startPay,
   targets,
 } from './deck.js'
-import { anywhere, know, mind, most, pot, skill, standoff } from './games.js'
+import { games, playable } from './games.js'
+import { mask, move, startDuel } from './duels.js'
 
 const check = (cond, msg = 'That action is no longer available.') => {
   if (!cond) throw new Error(msg)
@@ -79,20 +80,22 @@ function player({ name, avatar, dream }) {
     gave: 0,
   }
 }
-const counters = { sync: 0, votes: 0, deal: 0, risk: 0, trip: 0, jobs: 0, games: 0, stolen: 0 }
+const counters = { sync: 0, votes: 0, deal: 0, risk: 0, trip: 0, jobs: 0, games: 0 }
 const noPoints = () => Object.fromEntries(Object.keys(dreams).map((key) => [key, 0]))
 // Stories this browser has seen in earlier games. It comes from outside, so keep only what looks right.
 const recent = (profile) =>
   (Array.isArray(profile.recent) ? profile.recent : [])
     .filter((id) => typeof id === 'string' && /^[a-z]{3,8}[0-9]{1,3}(@[0-9]{1,2})?$/.test(id))
     .slice(-140)
-const version = 4
-export function create(profile, mode = 'full') {
+const version = 5
+// near is '' for two devices. On one device it says what the players share: 'touch' or 'keys'.
+export function create(profile, mode = 'full', near = '') {
   check(Object.hasOwn(modes, mode), 'Pick a game length.')
   const start = one(regions.india)
   return {
     version,
     mode,
+    near,
     players: [player(profile)],
     phase: 'lobby',
     turn: 0,
@@ -157,7 +160,18 @@ const oldRoutes = ['cblhcpsclbm', 'blhcspmcbhl', 'clbhpmblcsh', 'lchbsmcplbh', '
 const oldStops = { c: 'choice', b: 'career', l: 'love', h: 'choice', p: 'chance', s: 'secret', m: 'game' }
 function upgrade(s) {
   if (s.version === version) return
+  const last = s.version
   s.version = version
+  s.near ??= ''
+  // Version 4 only had different mini games. An open one is spun again, and a finished one keeps its result.
+  if (last === 4) {
+    s.played = {}
+    if (s.event?.game && s.phase === 'result') {
+      s.event.game = s.scores = null
+      s.initial = null
+    } else if (s.event?.game && !['spin', 'finish'].includes(s.phase)) respin(s)
+    return
+  }
   if (!s.paydays && s.phase !== 'lobby') {
     s.income *= 2
     s.raise = (s.raise || 0) * 2
@@ -200,17 +214,18 @@ function upgrade(s) {
   s.hidden = []
   for (const h of s.history) h.goals ??= {}
   // A decision that was still open belongs to the old rules, so that turn is spun again.
-  if (['vote', 'talk', 'personal'].includes(s.phase)) {
-    Object.assign(s, {
-      phase: 'spin',
-      event: null,
-      type: null,
-      votes: [null, null],
-      initial: null,
-      second: null,
-    })
-    s.deadline = null
-  }
+  if (['vote', 'talk', 'personal'].includes(s.phase)) respin(s)
+}
+function respin(s) {
+  Object.assign(s, {
+    phase: 'spin',
+    event: null,
+    type: null,
+    votes: [null, null],
+    initial: null,
+    second: null,
+    deadline: null,
+  })
 }
 // Returns a function that picks somewhere new, preferring places the pair has not seen.
 // 'job' keeps to moves the shared money can cover.
@@ -304,44 +319,47 @@ function present(s, e, scale = true) {
 }
 const quiet = (text) => ({ text, cash: 0, bond: 0, income: 0, goals: {} })
 // Mini games rotate, so you don't get the same kind twice in a row.
+// Seconds each race lasts, so a room knows when to stop waiting for a score
+export const raceTime = {
+  tower: 40,
+  kite: 40,
+  traffic: 40,
+  cricket: 45,
+  catch: 30,
+  snake: 45,
+  maze: 45,
+  bricks: 45,
+  hop: 45,
+  slice: 30,
+  swat: 30,
+  carrom: 60,
+  mash: 6,
+}
+const points = (n) => Number.isInteger(n) && n >= 0 && n < 10000
+// A game this pair hasn't played yet, starting with ones they haven't played in earlier games either.
+// If this city has its own version of one, it's often that.
 function pickGame(s) {
-  const kinds = ['mind', 'know', 'most', 'pot', 'standoff', 'quiz', 'skill', 'skill2']
-  const city = places[s.city],
-    quizId = 'quiz' + s.city
-  const open = kinds.filter((k) => k !== 'quiz' || !s.told.includes(quizId))
-  const kind = open.map((k) => [k, (s.played[k] || 0) + Math.random()]).sort((a, b) => a[1] - b[1])[0][0]
+  const kinds = playable(s.near),
+    id = (kind) => 'play' + Object.keys(games).indexOf(kind),
+    least = Math.min(...kinds.map((kind) => s.played[kind] || 0)),
+    fresh = kinds.filter((kind) => (s.played[kind] || 0) === least),
+    unplayed = fresh.filter((kind) => !s.avoid.includes(id(kind))),
+    local = places[s.city].game,
+    kind =
+      fresh.includes(local.game) && Math.random() < 0.4 ? local.game : one(unplayed.length ? unplayed : fresh)
   s.played[kind] = (s.played[kind] || 0) + 1
   s.counts.games++
-  if (kind.startsWith('skill')) {
-    const id = 'skill0@' + s.city
-    if (!s.told.includes(id)) return { ...city.game, id, options: [] }
-    const list = anywhere.map((g, i) => ({ ...g, id: 'skill' + i, options: [] }))
-    return one(unseen(s, list))
-  }
-  if (kind === 'quiz') {
-    const [right] = city.quiz.answers,
-      answers = shuffle(city.quiz.answers)
-    return {
-      id: quizId,
-      game: 'quiz',
-      title: 'How well do you know ' + placeName(s.city) + '?',
-      story: city.quiz.question,
-      options: answers.map(quiet),
-      answer: answers.indexOf(right),
-    }
-  }
-  if (kind === 'most')
-    return {
-      id: 'most',
-      game: 'most',
-      title: 'You or me?',
-      story: 'Three quick questions. Pick the same person as your partner each time.',
-      asks: shuffle(most).slice(0, 3),
-      options: [],
-    }
-  const list = { mind, know, pot, standoff }[kind].map((g, i) => ({ ...g, id: kind + i }))
-  const { answers, ...g } = one(unseen(s, list))
-  return { ...g, game: kind, options: answers.map(quiet) }
+  const { title, story } = local.game === kind ? local : { title: games[kind][0], story: games[kind][3] }
+  return { id: id(kind), game: kind, title, story, options: [] }
+}
+function setUp(s) {
+  s.phase = 'play'
+  s.deadline = null
+  const kind = s.event.game
+  s.play =
+    games[kind]?.[1] === 'duel'
+      ? { duel: startDuel(kind, s.active) }
+      : { seed: newSeed(), ready: [false, false], scores: [null, null], start: null }
 }
 const say = (text, cash, bond, goals = {}) => ({ text, cash, bond, income: 0, goals })
 function crisis(s) {
@@ -424,7 +442,7 @@ function draw(s) {
   const e = t === 'game' ? pickGame(s) : choose(s, t === 'ticket' ? 'choice' : t)
   s.told.push(e.id)
   present(s, e)
-  if (['quiz', 'mind', 'know', 'secret', 'pot', 'standoff'].includes(s.event.game || t) || t === 'end') return
+  if (s.event.game || t === 'secret' || t === 'end') return
   s.event.options = shuffle(s.event.options)
 }
 // Surprise destinations are decided here, once the choice is final. Until then nobody can peek.
@@ -546,113 +564,41 @@ function settle(s, index, reason) {
   record(s, { title, text, reason, lines, goals, note: notes.filter(Boolean).join(' ') })
 }
 // Both answers are in. Who won, what did you win and who gets the last word?
-function settleGame(s) {
+// Scores are null when a game is simply won or lost.
+function settleGame(s, scores, win = scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1) {
   const e = s.event,
-    [a, b] = s.votes,
-    names = s.players.map((p) => p.name),
     goals = {}
   let text,
     cash = 0,
-    bond = 0,
-    winner = null,
-    good = true,
+    bond,
     note = ''
-  s.scores = [a, b]
-  switch (e.game) {
-    case 'mind':
-    case 'know':
-      good = a === b
-      text = good ? 'You both said “' + e.options[a].text + '”' : 'You gave different answers'
-      cash = good ? 20 : 0
-      bond = good ? 9 : -2
-      break
-    case 'most': {
-      const same = [0, 1, 2].filter((i) => ((a >> i) & 1) === ((b >> i) & 1)).length
-      good = same > 1
-      text = [
-        'You didn’t agree on a single one',
-        'You agreed once',
-        'You agreed twice',
-        'Three out of three!',
-      ][same]
-      bond = [-5, 0, 5, 12][same]
-      cash = same === 3 ? 20 : 0
-      break
-    }
-    case 'pot': {
-      const thieves = [0, 1].filter((i) => s.votes[i] === 1)
-      s.counts.stolen += thieves.length
-      good = !thieves.length
-      if (good) [text, cash, bond] = ['You both split it', 60, 6]
-      else if (thieves.length === 2) [text, bond] = ['You both tried to steal it, so nobody got a thing', -10]
-      else {
-        const [thief] = thieves
-        text = names[thief] + ' stole the lot'
-        bond = -12
-        goals[s.players[thief].dream] = 3
-        winner = 1 - thief
-        note = names[winner] + ' gets the last word next time, as payback.'
-      }
-      break
-    }
-    case 'standoff': {
-      const kind = [0, 1].filter((i) => s.votes[i] === 0)
-      good = kind.length > 0
-      if (kind.length === 2) [text, bond] = ['You both got up at the same time', 11]
-      else if (!good) [text, bond] = ['Neither of you moved. It’s still there', -11]
-      else {
-        winner = kind[0]
-        text = names[winner] + ' gave in first'
-        bond = 2
-        note = names[winner] + ' is owed one: the last word, next time you disagree.'
-      }
-      break
-    }
-    case 'quiz': {
-      const right = [0, 1].filter((i) => s.votes[i] === e.answer)
-      good = right.length > 0
-      text = 'The answer: ' + e.options[e.answer].text
-      if (right.length === 2) [cash, bond, goals.world] = [30, 4, 1]
-      else if (right.length) [cash, winner] = [15, right[0]]
-      break
-    }
-    default: {
-      const lower = e.game === 'react'
-      if (e.birth) {
-        good = true
-        text =
-          a + b >= 70
-            ? 'You made it with four minutes to spare'
-            : 'Born in the back of the taxi. The driver cried more than anyone'
-        bond = 8
-        goals.family = 1
-        // The very next stop is choosing a name.
-        later(s, 'name', 'You had a baby', true)
-        s.queue.unshift({ ...s.queue.pop(), due: s.turn })
-      } else if (a === b) [text, bond] = ['An exact tie. Suspicious', 7]
-      else {
-        winner = a < b === lower ? 0 : 1
-        text = names[winner] + ' wins!'
-        bond = 3
-        cash = 10
-      }
-    }
-  }
-  if (winner !== null) {
-    const w = s.players[winner]
+  s.scores = scores && [...scores]
+  s.victor = null
+  if (e.birth) {
+    text =
+      scores[0] + scores[1] >= 70
+        ? 'You made it with four minutes to spare'
+        : 'Born in the back of the taxi. The driver cried more than anyone'
+    bond = 8
+    goals.family = 1
+    // The very next stop is choosing a name.
+    later(s, 'name', 'You had a baby', true)
+    s.queue.unshift({ ...s.queue.pop(), due: s.turn })
+  } else if (win === null) [text, bond] = ['A draw. Nobody gets to gloat', 7]
+  else {
+    const w = s.players[win]
+    s.victor = win
     w.say++
     w.wins++
-    note ||=
-      names[winner] +
-      ' wins the last word: next time you disagree, ' +
-      names[winner] +
-      ' can overrule you, once.'
+    text = w.name + ' wins!'
+    cash = 10
+    bond = 3
+    note = w.name + ' wins the last word: next time you disagree, ' + w.name + ' can overrule you, once.'
   }
-  s.victor = winner
   record(s, {
     title: e.title,
     text,
-    reason: good ? 'Won' : 'Lost',
+    reason: 'Won',
     lines: [['The mini game', cash, bond, 0]],
     goals,
     note,
@@ -813,6 +759,14 @@ function decide(s) {
 }
 export function expire(s, now = Date.now()) {
   upgrade(s)
+  // A race on two devices ends even if somebody's score never arrives.
+  if (s.phase === 'play' && s.play.start && now > s.deadline) {
+    settleGame(
+      s,
+      s.play.scores.map((n) => n ?? 0),
+    )
+    return true
+  }
   if (s.phase !== 'talk' || now < s.deadline) return false
   decide(s)
   return true
@@ -843,7 +797,7 @@ function travel(s) {
 }
 const finale = (s) => s.type === 'end' && lastChapter(s)
 // Votes that don't lead to a second try
-const single = (s) => !!s.event?.game || s.type === 'crisis' || finale(s)
+const single = (s) => s.type === 'crisis' || finale(s)
 function roll(s, n) {
   const end = stops(s)
   s.roll = n
@@ -853,7 +807,7 @@ function roll(s, n) {
   s.age = min + Math.floor(((max - min) * s.pos) / end)
   s.votes = [null, null]
   s.initial = s.second = s.travel = s.luck = s.paid = null
-  s.scores = s.victor = s.boss = s.peeked = s.doubled = s.haggled = null
+  s.play = s.scores = s.victor = s.boss = s.peeked = s.doubled = s.haggled = null
   s.fresh = []
   if (crosses(end, s.from, s.pos)) {
     s.paid = s.income
@@ -861,6 +815,7 @@ function roll(s, n) {
   }
   draw(s)
   if (s.type === 'chance') settle(s, 0, 'Surprise')
+  else if (s.event.game) setUp(s)
   else s.phase = ['secret', 'truth'].includes(s.type) ? 'personal' : 'vote'
 }
 // Can this player use their power right now?
@@ -948,12 +903,9 @@ export function act(s, id, b, now = Date.now()) {
       break
     }
     case 'choose': {
-      const i = b.choice,
-        game = s.event?.game
+      const i = b.choice
       check(['vote', 'personal', 'talk'].includes(s.phase) && Number.isInteger(i))
-      if (skill.includes(game)) check(i >= 0 && i <= 5000)
-      else if (game === 'most') check(i >= 0 && i < 8)
-      else check(s.event.options[i])
+      check(s.event.options[i])
       if (s.phase === 'personal') {
         check(id === s.decider)
         settle(s, i, s.type === 'truth' ? 'Truth' : 'Secret')
@@ -971,8 +923,7 @@ export function act(s, id, b, now = Date.now()) {
         break
       }
       s.initial = [...s.votes]
-      if (game) settleGame(s)
-      else if (s.type === 'crisis') settleCrisis(s)
+      if (s.type === 'crisis') settleCrisis(s)
       else if (finale(s)) settleEnd(s)
       else {
         s.counts.votes++
@@ -983,6 +934,45 @@ export function act(s, id, b, now = Date.now()) {
           s.deadline = now + modes[s.mode].talk * 1000
         }
       }
+      break
+    }
+    // Two devices: the race starts for both players at once, as soon as they're both ready.
+    case 'ready': {
+      check(s.phase === 'play' && !s.near && s.play.ready && !s.play.start)
+      s.play.ready[id] = true
+      if (!s.play.ready[other]) break
+      s.play.start = now + 5000
+      s.deadline = s.play.start + (raceTime[s.event.game] + 12) * 1000
+      break
+    }
+    case 'score': {
+      check(s.phase === 'play' && s.play.start && now >= s.play.start && s.play.scores[id] === null)
+      check(points(b.choice))
+      s.play.scores[id] = b.choice
+      if (s.play.scores[other] !== null) settleGame(s, s.play.scores)
+      break
+    }
+    // One device: both scores arrive together.
+    case 'scores': {
+      check(s.phase === 'play' && s.near && !s.play.duel)
+      check(Array.isArray(b.choice) && b.choice.length === 2 && b.choice.every(points))
+      settleGame(s, b.choice)
+      break
+    }
+    case 'move': {
+      const d = s.play?.duel
+      check(s.phase === 'play' && d)
+      // On one device, whoever's turn it is makes the move.
+      move(d, s.near ? d.turn : id, b.choice)
+      if (d.over) settleGame(s, d.points || null, d.win)
+      break
+    }
+    case 'quit': {
+      const d = s.play?.duel
+      check(s.phase === 'play' && d)
+      d.over = true
+      d.win = 1 - (s.near ? d.turn : id)
+      settleGame(s, null, d.win)
       break
     }
     case 'next': {
@@ -1023,8 +1013,8 @@ export function act(s, id, b, now = Date.now()) {
       throw new Error('Unknown action.')
   }
 }
-// Rooms never send the other player's open answer, private temptations, the right quiz answer
-// or anything that's still going to happen.
+// Rooms never send the other player's open answer, private temptations, cards that are face
+// down in a mini game or anything that's still going to happen.
 export function view(s, id) {
   upgrade(s)
   const { hidden, queue, told, avoid, ...visible } = s
@@ -1035,8 +1025,8 @@ export function view(s, id) {
       out.votes[1 - id] = s.votes[1 - id] === null ? null : -1
       out.peeked = null
     }
-    if (out.event) delete out.event.answer
   }
   if (s.type === 'secret' && s.active !== id) out.event = null
+  if (out.play?.duel) mask(out.play.duel, id)
   return out
 }

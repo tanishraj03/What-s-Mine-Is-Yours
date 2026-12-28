@@ -112,7 +112,7 @@ export const types = {
   friends: ['Friends', 'party-popper', '#f7a8dc', 'Good company and bad influences.'],
   health: ['Body and mind', 'heart-pulse', '#74dccb', 'What happens when you ignore it.'],
   ticket: ['Travel', 'plane', '#7fb8ff', 'Go somewhere, and the whole board changes.'],
-  game: ['Mini game', 'gamepad-2', '#8edfff', 'You both play. The winner gets the last word.'],
+  game: ['Mini game', 'gamepad-2', '#8edfff', 'A real game, head to head. The winner gets the last word.'],
   secret: ['Temptation', 'eye-off', '#c8a7ff', 'Only one of you sees this. Secrets can come out.'],
   chance: ['Plot twist', 'zap', '#ffda7b', 'Life happens. Nobody gets a say.'],
   end: ['Chapter end', 'star', '#ffe484', 'A decision that starts the next part of your life.'],

@@ -14,6 +14,7 @@ import {
   fits,
   newRoute,
   wear,
+  raceTime,
 } from '../public/game.js'
 import {
   cast,
@@ -34,15 +35,18 @@ import {
   types,
 } from '../public/deck.js'
 import { boards } from '../public/places.js'
-import { anywhere, gameNames, skill } from '../public/games.js'
+import { games, playable } from '../public/games.js'
+import { duels, legal, startDuel, move } from '../public/duels.js'
+import { races, arenas, lasts, world } from '../public/arcade.js'
+import { table } from '../public/tables.js'
 import { ending } from '../public/ending.js'
 import { room } from '../api/room.js'
 
 const one = { avatar: 0, name: 'A', dream: 'world' },
   two = { avatar: 1, name: 'B', dream: 'family' }
 // Games start in a random Indian city. Most tests are easier to read from Bengaluru.
-const pair = (mode, a = one, b = two) => {
-  const s = create(a, mode)
+const pair = (mode, a = one, b = two, near = '') => {
+  const s = create(a, mode, near)
   join(s, b)
   s.city = s.base = 0
   s.places = [0]
@@ -91,22 +95,34 @@ const roll = (value, fn) => {
     mock.mock.restore()
   }
 }
-// Something sensible for whatever is on screen
-function answer(s, id, i = 0) {
-  const g = s.event.game
-  return vote(s, id, skill.includes(g) ? 40 + id : g === 'most' ? 5 : Math.min(i, s.event.options.length - 1))
-}
-const game = (kind, extra = {}) => ({ ...calm, id: kind, game: kind, ...extra })
-function played(kind, a, b, extra) {
-  const s = prompt(pair(), 'game', game(kind, extra))
+// Lands on a particular mini game
+function start(kind, near = '') {
+  const s = pair('quick', one, two, near)
+  s.route = s.route.map((t, i) => (i > 0 && i < 8 ? 'game' : t))
+  s.played = Object.fromEntries(Object.keys(games).map((k) => [k, k === kind ? 0 : 9]))
+  send(s, 0, 'spin')
+  assert.equal(s.event.game, kind)
+  assert.equal(s.phase, 'play')
   s.bond = 50
-  vote(s, 0, a)
-  vote(s, 1, b)
-  assert.equal(s.phase, 'result')
   return s
 }
+// Plays whatever game is open to the end
+function playOut(s, scores = [40, 41]) {
+  const d = s.play.duel
+  if (d)
+    while (!d.over) {
+      const can = legal(d)
+      send(s, d.turn, 'move', can[Math.floor(Math.random() * can.length)])
+    }
+  else if (s.near) send(s, 0, 'scores', scores)
+  else {
+    for (const id of [0, 1]) send(s, id, 'ready')
+    for (const id of [0, 1]) send(s, id, 'score', scores[id], 7000)
+  }
+  assert.equal(s.phase, 'result')
+}
 
-test('Open answers, secrets, the right quiz answer and what comes next are private', () => {
+test('Open answers, secrets and what comes next are private', () => {
   const s = prompt(pair(), 'choice', calm)
   s.hidden = [{ who: 1, what: 'read {other}’s diary', age: 21, due: 9, caught: true }]
   s.queue = [{ key: 'lines', due: 3, who: 0, age: 21, text: 'x' }]
@@ -119,11 +135,6 @@ test('Open answers, secrets, the right quiz answer and what comes next are priva
   vote(s, 0, 2)
   assert.equal(s.phase, 'result')
   assert.equal(s.counts.sync, 1)
-  const quiz = prompt(pair(), 'game', game('quiz', { answer: 1 }))
-  assert.equal(view(quiz, 0).event.answer, undefined)
-  vote(quiz, 0, 1)
-  vote(quiz, 1, 0)
-  assert.equal(quiz.victor, 0)
 })
 test('Spinner only, locked ballots, both must acknowledge, old commands rejected', () => {
   const s = pair()
@@ -224,24 +235,158 @@ test('Time running out counts as holding, and the second player always gets time
   assert.equal(t.history[0].text, fallout.held.text)
   assert(!expire(t, 90000))
 })
-test('Mini games reward playing together, and the winner earns the last word', () => {
-  assert.equal(played('mind', 1, 1).history[0].cash, 20)
-  assert.equal(played('mind', 1, 2).history[0].bond, -2 - wear)
-  assert.equal(played('most', 5, 5, { options: [] }).history[0].bond, 12 - wear)
-  assert.equal(played('pot', 0, 0).history[0].cash, 60)
-  assert.equal(played('pot', 1, 1).history[0].cash, 0)
-  const theft = played('pot', 1, 0)
-  assert.equal(theft.points.world, 3)
-  assert.deepEqual([theft.victor, theft.players[1].say], [1, 1])
-  assert.equal(played('standoff', 1, 1).history[0].bond, -11 - wear)
-  assert.equal(played('standoff', 0, 1).players[0].say, 1)
-  // Fewer milliseconds win, more points win, and a tie helps nobody
-  assert.equal(played('react', 250, 300, { options: [] }).victor, 0)
-  assert.equal(played('mash', 25, 30, { options: [] }).victor, 1)
-  assert.equal(played('memory', 80, 80, { options: [] }).victor, null)
-  const s = prompt(pair(), 'game', game('mash', { options: [] }))
-  assert.throws(() => vote(s, 0, 1e9))
-  assert.throws(() => vote(s, 0, -1))
+test('There are at least twenty mini games however you play', () => {
+  for (const near of ['', 'touch', 'keys']) assert(playable(near).length >= 20, near)
+  assert(!playable('').some((kind) => arenas.includes(kind)), 'two devices never share one picture')
+  assert(!playable('touch').includes('ships'), 'no secret fleets on a shared screen')
+  for (const [kind, [name, how, , story, rule]] of Object.entries(games)) {
+    assert(name && story && rule, kind)
+    assert({ race: races, arena: arenas, duel: Object.keys(duels) }[how].includes(kind), kind)
+  }
+  for (const kind of races) assert.equal(raceTime[kind], lasts(kind), kind)
+  // A pair doesn't see the same game twice until they've been through all of them.
+  const s = pair('full'),
+    seen = []
+  for (let n = 0; n < 20; n++) {
+    s.route = s.route.map((t, i) => (i > 0 && i < 12 ? 'game' : t))
+    s.pos = 0
+    send(s, s.active, 'spin')
+    seen.push(s.event.game)
+    playOut(s)
+    s.queue = []
+    s.bond = 80
+    next(s)
+  }
+  assert.equal(new Set(seen).size, 20)
+})
+test('A race on one device settles once, and the winner earns the last word', () => {
+  const s = start('kite', 'keys')
+  for (const bad of [[1], [1, -1], [1, 1e6], [1, '2'], 5]) assert.throws(() => send(s, 0, 'scores', bad))
+  assert.throws(() => send(s, 0, 'ready'))
+  send(s, 0, 'scores', [30, 50])
+  assert.deepEqual([s.victor, s.players[1].say, s.players[1].wins, s.players[0].say], [1, 1, 1, 0])
+  assert.equal(s.history[0].cash, 10)
+  const tie = start('tower', 'touch')
+  send(tie, 0, 'scores', [20, 20])
+  assert.equal(tie.victor, null)
+  assert.equal(tie.history[0].bond, 7 - wear)
+})
+test('A race on two devices starts together and ends even if a score never arrives', () => {
+  const s = start('snake')
+  assert.throws(() => send(s, 0, 'scores', [9, 1]))
+  assert.throws(() => send(s, 0, 'score', 5))
+  send(s, 0, 'ready')
+  assert.equal(s.play.start, null)
+  send(s, 1, 'ready', undefined, 2000)
+  assert.equal(s.play.start, 7000)
+  assert.throws(() => send(s, 0, 'score', 5, 3000), 'nobody finishes before the start')
+  send(s, 0, 'score', 30, 40000)
+  assert.throws(() => send(s, 0, 'score', 90, 41000))
+  assert.equal(s.phase, 'play')
+  assert(!expire(s, 60000))
+  assert(expire(s, 65000))
+  assert.equal(s.phase, 'result')
+  assert.deepEqual([s.scores, s.victor], [[30, 0], 0])
+})
+test('Turn-based games check every move and always finish', () => {
+  const play = (kind, first, ...moves) => {
+    const d = startDuel(kind, first)
+    for (const n of moves) move(d, d.turn, n)
+    return d
+  }
+  const four = play('four', 0, 0, 1, 0, 1, 0, 1, 0)
+  assert.deepEqual([four.over, four.win, four.line.length], [true, 0, 4])
+  assert.throws(() => move(startDuel('four', 0), 1, 3), 'not your turn')
+  assert.throws(() => move(startDuel('four', 0), 0, 7))
+  // Lines 0, 3, 12 and 13 close the first box, and closing it earns another go.
+  const boxes = play('boxes', 0, 0, 3, 12, 13)
+  assert.deepEqual([boxes.points, boxes.turn], [[0, 1], 1])
+  assert.equal(play('chomp', 0, 1, 6, 0).win, 1)
+  // Three seeds from the third cup end in the store.
+  const seeds = play('mancala', 0, 2)
+  assert.deepEqual([seeds.turn, seeds.points], [0, [1, 0]])
+  const names = ['A', 'B'],
+    face = () => ''
+  for (const kind of Object.keys(duels))
+    for (let n = 0; n < 60; n++) {
+      const d = startDuel(kind, n % 2)
+      for (let moves = 0; !d.over; moves++) {
+        const can = legal(d)
+        assert(can.length && moves < 600, kind)
+        if (n < 3)
+          assert(
+            !/undefined|NaN/.test(table(structuredClone(d), { play: true, me: n % 2, names, face })),
+            kind,
+          )
+        move(d, d.turn, can[Math.floor(Math.random() * can.length)])
+      }
+      if (kind === 'mancala') assert.equal(d.points[0] + d.points[1], 30)
+      if (kind === 'boxes') assert.equal(d.points[0] + d.points[1], 9)
+      assert.deepEqual(legal(d), [])
+    }
+})
+test('Face-down cards, buried gems and enemy fleets never leave the server', () => {
+  assert(view(start('pairs'), 0).play.duel.deck.every((c) => c === null))
+  assert.equal(view(start('gems'), 1).play.duel.map, undefined)
+  const s = start('ships')
+  for (const id of [0, 1]) {
+    const { fleets } = view(s, id).play.duel
+    assert.equal(fleets[id].flat().length, 7)
+    assert.equal(fleets[1 - id].length, 0)
+  }
+  // Giving up hands over the win.
+  send(s, 1, 'quit')
+  assert.deepEqual([s.victor, s.scores, view(s, 0).play.duel.fleets[1].length], [0, null, 3])
+})
+test('The action games survive random play', () => {
+  const R = (n) => Math.floor(Math.random() * n),
+    ways = ['left', 'right', 'up', 'down']
+  for (const kind of [...races, ...arenas])
+    for (let n = 0; n < 4; n++) {
+      const shared = arenas.includes(kind)
+      let over = false,
+        lives = 3
+      const g = {
+        rand: Math.random,
+        t: 0,
+        steer: R(3) - 1,
+        hold: [
+          [R(3) - 1, 0],
+          [0, R(3) - 1],
+        ],
+        add: (v) => assert(Number.isFinite(v)),
+        hurt: () => (over = !--lives),
+        end: () => (over = true),
+        win: (who) => assert([0, 1].includes(who)),
+        beep() {},
+        pop() {},
+      }
+      const w = world(kind, g)
+      for (; !over && g.t < lasts(kind); g.t += 1 / 30) {
+        w.tick(1 / 30)
+        const at = [R(320), R(shared ? 440 : 320)]
+        if (shared) {
+          if (!R(12)) w.tap?.(R(2), ...at)
+          if (!R(12))
+            w.dir?.(
+              R(2),
+              [
+                [0, 1],
+                [1, 0],
+                [0, -1],
+                [-1, 0],
+              ][R(4)],
+            )
+          if (!R(4)) w.drag?.(R(2), ...at)
+        } else {
+          if (!R(12)) w.tap?.(...at)
+          if (!R(12)) w.dir?.(ways[R(4)])
+          if (!R(4)) w.drag?.(...at)
+          if (!R(20)) w.lift?.()
+          assert(!w.at || w.at().every(Number.isFinite), kind)
+        }
+      }
+    }
 })
 test('The last word overrules a disagreement, once', () => {
   const s = disagree()
@@ -365,8 +510,9 @@ test('Some choices come back, with the reason why', () => {
   send(s, 1, 'spin')
   assert.equal(s.type, 'sequel')
   assert.deepEqual(s.because, { age: 25, text: 'Let’s try for a baby' })
-  vote(s, 0, 40)
-  vote(s, 1, 40)
+  assert.equal(s.event.game, 'mash')
+  playOut(s)
+  assert.equal(s.victor, null)
   next(s)
   s.pos = 1
   send(s, 0, 'spin')
@@ -386,7 +532,7 @@ test('Every character pairing can reach 65 in both modes', () => {
   for (const mode of ['quick', 'full'])
     for (let i = 0; i < cast.length; i++)
       for (let j = i + 1; j < cast.length; j++) {
-        const s = pair(mode, { avatar: i }, { avatar: j })
+        const s = pair(mode, { avatar: i }, { avatar: j }, ['', 'touch', 'keys'][(i + j) % 3])
         s.bank = 5000
         while (s.phase !== 'finish') {
           assert(s.turn < range[mode][1])
@@ -395,7 +541,8 @@ test('Every character pairing can reach 65 in both modes', () => {
           assert(!JSON.stringify([s.event, s.because]).match(/\{\w+\}|undefined/))
           if (s.event.game) kinds.add(s.event.game)
           if (s.phase === 'personal') vote(s, s.decider, s.turn % 3)
-          else if (s.phase === 'vote') for (const id of [0, 1]) answer(s, id, s.turn % 3)
+          else if (s.phase === 'play') playOut(s)
+          else if (s.phase === 'vote') for (const id of [0, 1]) vote(s, id, s.turn % 3)
           assert.equal(s.phase, 'result')
           assert(!JSON.stringify(s.history.at(-1)).match(/\{\w+\}|undefined/))
           next(s)
@@ -411,7 +558,8 @@ test('Every character pairing can reach 65 in both modes', () => {
         assert(!JSON.stringify(end).match(/\{\w+\}|undefined/))
       }
   assert.equal(seen.size, cities.length, 'every city turns up sooner or later')
-  assert.equal(kinds.size, Object.keys(gameNames).length, 'and so does every mini game')
+  kinds.delete('mash')
+  assert.deepEqual([...kinds].sort(), Object.keys(games).sort(), 'and so does every mini game')
 })
 test('Families bail you out once, and an empty bond gets one last chance', () => {
   const spend = (s) => {
@@ -459,14 +607,17 @@ test('Every place has a board, a full set of stories and a spot in a region', ()
     assert.equal(boards[i].name ?? c.name, c.name)
     for (const k of ['country', 'tag', 'job', 'work', 'visit']) assert(c[k], c.name + ' ' + k)
     for (const k of ['cost', 'raise', 'fare']) assert(c[k] > 0, c.name + ' ' + k)
-    const { cards, game, quiz } = places[i]
+    const { cards, game } = places[i]
     assert.equal(cards.length, 2)
     cards.forEach((card, n) => {
       assert.equal(card.id, 'local' + n + '@' + i)
       assert.equal(card.options.length, 3, c.name)
     })
-    assert(skill.includes(game.game) && game.title && game.story && game.go, c.name)
-    assert.equal(new Set(quiz.answers).size, 3, c.name)
+    assert(
+      ['', 'touch', 'keys'].every((near) => playable(near).includes(game.game)),
+      c.name,
+    )
+    assert(game.title && game.story, c.name)
     assert(regions.any.includes(i))
     assert.notEqual(regions.india.includes(i), regions.world.includes(i))
   })
@@ -754,12 +905,57 @@ test('Rooms saved by earlier versions keep working', () => {
     for (let n = 0; n < 60 && game.phase !== 'finish'; n++) {
       send(game, game.active, 'spin')
       if (game.phase === 'personal') vote(game, game.decider, 2)
-      else if (game.phase === 'vote') for (const id of [0, 1]) answer(game, id)
+      else if (game.phase === 'play') playOut(game)
+      else if (game.phase === 'vote') for (const id of [0, 1]) vote(game, id, 0)
       next(game)
     }
     assert.equal(game.phase, 'finish')
   }
+  // Version 4: the same rules with other mini games
+  const old = { ...calm, id: 'mind1', game: 'mind' }
+  const open = Object.assign(prompt(pair(), 'game', old), { version: 4 })
+  view(open, 0)
+  assert.equal(open.phase, 'spin')
+  const over = Object.assign(pair(), { version: 4, event: old, type: 'game', phase: 'result' })
+  over.scores = [1, 1]
+  over.ready = [false, false]
+  assert.equal(view(over, 0).event.game, null)
+  next(over)
+  assert.equal(over.phase, 'spin')
 })
+// Both players ready up, swap live scores and hand in their results.
+async function race(code, a, b) {
+  const send = (p, action, extra) => room({ code, token: p.token, action, phase: 'play', turn: 0, ...extra })
+  await Promise.all([send(a, 'ready'), send(b, 'ready')])
+  await send(a, 'live', { n: 10, at: [5.4, 9], over: false })
+  const { rival } = await send(b, 'live', { n: 20, at: 'junk', over: true })
+  assert.deepEqual(rival, { n: 10, at: [5, 9], over: false })
+  assert.deepEqual((await send(a, 'live', { n: 10 })).rival, { n: 20, at: null, over: true })
+  assert.equal((await send(a, 'live', { n: -5 })).rival, null)
+  await assert.rejects(() => room({ code, token: 'x', action: 'live', n: 1 }))
+  const real = Date.now
+  const mock = test.mock.method(Date, 'now', () => real() + 6000)
+  await Promise.all([send(a, 'score', { choice: 10 }), send(b, 'score', { choice: 20 })])
+  mock.mock.restore()
+}
+test(
+  'Two devices can race live',
+  { skip: !!(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || process.env.VERCEL) },
+  async () => {
+    for (let n = 0; n < 200; n++) {
+      const a = await room({ action: 'create', profile: one, mode: 'quick' }),
+        { code } = a,
+        b = await room({ action: 'join', code, profile: two }),
+        { game } = await room({ code, token: a.token, action: 'spin', phase: 'spin', turn: 0 })
+      if (games[game.event.game]?.[1] !== 'race') continue
+      await race(code, a, b)
+      const res = await room({ code, token: a.token, action: 'poll' })
+      assert.deepEqual([res.game.phase, res.game.scores, res.game.victor], ['result', [10, 20], 1])
+      return
+    }
+    assert.fail('no race in 200 rooms')
+  },
+)
 test(
   'Room API restricts seats, keeps the mode, masks both votes and processes simultaneous requests',
   {
@@ -781,20 +977,22 @@ test(
     await room({ code, token: a.token, action: 'spin', phase: 'spin', turn: 0 })
     let res = await room({ code, token: b.token, action: 'poll' })
     const g = res.game.event.game,
-      send = (p, phase, choice) => room({ code, token: p.token, action: 'choose', phase, turn: 0, choice })
-    const pick = (i) => (skill.includes(g) ? 40 : i)
-    await Promise.all([send(a, 'vote', pick(0)), send(b, 'vote', pick(1))])
-    res = await room({ code, token: b.token, action: 'poll' })
-    if (!g) {
+      send = (p, phase, choice, action = 'choose') =>
+        room({ code, token: p.token, action, phase, turn: 0, choice })
+    if (g) {
+      if (res.game.play.duel) await send(a, 'play', 0, 'quit')
+      else await race(code, a, b)
+    } else {
+      await Promise.all([send(a, 'vote', 0), send(b, 'vote', 1)])
+      res = await room({ code, token: b.token, action: 'poll' })
       assert.equal(res.game.phase, 'talk')
       assert.deepEqual(res.game.initial, [0, 1])
       await send(a, 'talk', 2)
       res = await room({ code, token: b.token, action: 'poll' })
       assert.deepEqual(res.game.votes, [-1, null])
       await send(b, 'talk', 2)
-      res = await room({ code, token: b.token, action: 'poll' })
-      assert.equal(res.game.history[0].reason, 'Deal')
     }
+    res = await room({ code, token: b.token, action: 'poll' })
     assert.equal(res.game.phase, 'result')
     assert.equal(res.game.hidden, undefined)
     assert(!JSON.stringify(res).includes(a.token))

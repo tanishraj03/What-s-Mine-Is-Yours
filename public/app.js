@@ -29,8 +29,9 @@ import {
   canUse,
   canSay,
 } from './game.js'
-import { gameNames, skill } from './games.js'
-import { play, rules, score } from './play.js'
+import { games, gameName } from './games.js'
+import { run as playLive } from './arcade.js'
+import { prompt, table } from './tables.js'
 import { ending } from './ending.js'
 
 const $ = (id) => document.getElementById(id),
@@ -89,9 +90,8 @@ let screen = 'home',
   dream = null,
   taken = null,
   draft = null,
-  // Mini games: what's been picked or scored so far, and whether one is being played right now
-  picks = [],
-  scored = null,
+  // Mini games: the turn whose rules have been read, and whether one is being played right now
+  briefed = -1,
   playing = false,
   username = '',
   first,
@@ -168,7 +168,7 @@ const tips = {
   ticket: 'A trip lasts two stops, then you go home. Taking a job somewhere means moving there for good.',
   chance: 'It might cost you, pay you or put you on a plane.',
   secret: 'Keep it to yourself, come clean or walk away. About two in three secrets come out later.',
-  game: 'There are ten kinds. Win one and you can overrule your partner, once, when you disagree.',
+  game: 'There are more than twenty. Win one and you can overrule your partner, once, when you disagree.',
   end: 'Take a job in a new city, go on a trip or stay. In the last chapter, there’s one final question.',
 }
 const navCity = () =>
@@ -415,7 +415,12 @@ const guide = [
       'Each character has one, and it works once per chapter. The button lights up when you can use it.',
       '#ffda7b',
     ) +
-      fact('gamepad-2', 'Mini games', 'Win one to earn the last word in a future argument.', '#8edfff') +
+      fact(
+        'gamepad-2',
+        'Mini games',
+        'Race, block or knock each other out. Win to earn the last word in a future argument.',
+        '#8edfff',
+      ) +
       fact('eye-off', 'Secrets', 'They help your own dream. Until they come out.', '#c8a7ff'),
   ],
 ]
@@ -638,8 +643,7 @@ function startTurn(before) {
   screen = 'board'
   const spun = before?.phase === 'spin' && s.phase !== 'spin' && s.turn === before.turn
   if (!before || before.phase !== s.phase || before.turn !== s.turn) {
-    choice = scored = null
-    picks = []
+    choice = null
     playing = false
     gate = false
     landed = spun
@@ -694,6 +698,7 @@ async function resume(target) {
   const saved = target || get('session')
   if (!target && (file || get('recent') === 'local' || !saved) && get('local')) {
     local = get('local')
+    local.near = touch()
     // Time does not run while a shared-device game is closed.
     if (local.phase === 'talk') local.deadline = Math.max(local.deadline || 0, Date.now() + 20000)
     expire(local)
@@ -746,7 +751,7 @@ async function dreamt() {
     return
   }
   if (mode === 'second') {
-    const l = create(first, length)
+    const l = create(first, length, touch())
     join(l, profile)
     local = s = l
     me = 0
@@ -778,8 +783,7 @@ async function action(action, params = {}, id = me) {
     put('local', local)
     startTurn(before)
     if (action !== 'next' && ['vote', 'personal', 'talk'].includes(s.phase)) {
-      choice = scored = null
-      picks = []
+      choice = null
       // Whoever spun is already holding the device, so they go straight in. The landing card handles the rest.
       gate = action === 'choose' || (before.phase !== 'spin' && held !== me)
       if (!anim) render()
@@ -804,6 +808,10 @@ async function poll() {
   }
 }
 setInterval(poll, 1500)
+// While you wait for the other player's move in a mini game, look twice as often.
+setInterval(() => {
+  if (s?.phase === 'play' && !(s.play.duel && s.play.duel.turn === me)) poll()
+}, 750)
 document.addEventListener('visibilitychange', poll)
 
 function position(i) {
@@ -1124,7 +1132,7 @@ function landing() {
       : last
         ? 'You’re 65. There’s only one thing left to ask.'
         : s.type === 'game'
-          ? 'Next up: <b>' + gameNames[s.event.game].toLowerCase() + '</b>. ' + what
+          ? 'Next up: <b>' + gameName(s.event.game).toLowerCase() + '</b>. ' + what
           : what) +
     '</p>' +
     (s.paid == null
@@ -1154,7 +1162,7 @@ function landing() {
         ? 'Retirement!'
         : 'End of chapter ' + (s.chapter + 1)) +
     '</li></ul>' +
-    (local && s.type !== 'chance'
+    (local && s.type !== 'chance' && s.phase !== 'play'
       ? '<p class="hush">' +
         I('eye-off') +
         name(1 - whom) +
@@ -1173,9 +1181,11 @@ function landing() {
         ? 'Okay'
         : s.type === 'chance'
           ? 'See what happened'
-          : local
-            ? 'I’m ' + name(whom) + ', show me'
-            : 'See what’s up',
+          : s.phase === 'play'
+            ? 'Let’s go'
+            : local
+              ? 'I’m ' + name(whom) + ', show me'
+              : 'See what’s up',
       'pixel primary go',
     ) +
     '</div></section>'
@@ -1470,34 +1480,19 @@ const verdict = {
 }
 // How the pair did in a mini game, player by player
 function gameResult(e) {
-  if (e.game === 'most')
-    return (
-      '<div class="votes">' +
-      e.asks
-        .map((ask, i) => {
-          const [a, b] = s.scores.map((v) => (v >> i) & 1)
-          return (
-            '<div class="askRow ' +
-            (a === b ? 'same' : '') +
-            '"><span>…' +
-            ask +
-            '?</span><div>' +
-            [a, b]
-              .map((v, who) => '<small>' + name(who) + ' said</small><b>' + name(v) + '</b>')
-              .map((t) => '<span>' + t + '</span>')
-              .join('') +
-            '</div></div>'
-          )
-        })
-        .join('') +
-      '</div>'
-    )
-  if (!skill.includes(e.game)) return firstVotes()
+  const units = e.birth
+    ? ' taps'
+    : e.game === 'cricket'
+      ? ' runs'
+      : games[e.game]?.[1] === 'race'
+        ? ' points'
+        : ''
+  const d = s.play.duel
   return (
     '<div class="votes">' +
-    s.scores
+    [0, 1]
       .map(
-        (v, i) =>
+        (i) =>
           '<div class="vote' +
           (s.victor === i ? ' won' : '') +
           '">' +
@@ -1506,23 +1501,17 @@ function gameResult(e) {
           name(i) +
           '</b><span>' +
           (s.victor === i ? I('trophy') : '') +
-          score(e.game, v) +
+          (s.scores ? s.scores[i] + units : s.victor === i ? 'Won' : s.victor === null ? 'Draw' : 'Lost') +
           '</span></div>',
       )
       .join('') +
-    '</div>'
+    '</div>' +
+    (d && d.kind !== 'chomp'
+      ? '<div class="replay">' +
+        table(d, { play: false, me: local ? 0 : me, names: names(), face }) +
+        '</div>'
+      : '')
   )
-}
-const asks = {
-  mind: (other) => 'Pick what you think ' + other + ' will pick. Same answer: +₹20k and +9 bond.',
-  know: (other, about) =>
-    about === me
-      ? 'This one’s about you. Tell the truth: ' + other + ' is guessing your answer.'
-      : 'Guess what ' + other + ' will answer. Get it right: +₹20k and +9 bond.',
-  quiz: () => 'Know it, or guess it. If only one of you is right, they get the last word.',
-  pot: () =>
-    'Both split: ₹60k for you two. One steals: 3 points for the thief’s dream, and a very angry partner. Both steal: nothing.',
-  standoff: () => 'If nobody does it, you lose 11 bond. If only one of you does, they get the last word.',
 }
 // Big moments can turn up at any stop, so name them after what they're about.
 const about = () => {
@@ -1537,72 +1526,154 @@ const stopName = (text) =>
   '<small>' +
   text +
   '</small></span></div>'
-// The part of a mini game you do on your own
-function gamePanel(e, other) {
-  const head =
-      stopName(e.birth ? placeName(s.city) : gameNames[e.game] + ' · ' + placeName(s.city)) +
-      '<h2>' +
-      esc(e.title) +
-      '</h2><p class="story">' +
-      esc(e.story) +
-      '</p>',
-    ask = (text) => '<p class="ask">' + I('gamepad-2') + '<span>' + text + '</span></p>'
-  if (skill.includes(e.game))
+const names = () => [name(0), name(1)]
+// One device: do two people share a touchscreen, or a keyboard?
+const touch = () => (matchMedia('(any-pointer: coarse)').matches ? 'touch' : 'keys')
+const cap = (key) => '<kbd>' + key + '</kbd>'
+// Who presses what
+function controls(e) {
+  const [, how, , , , control, finger] = games[e.game] || [, 'race', , , , 'tap', 'Tap']
+  const pads = {
+    tap: [cap('Space'), cap('Enter')],
+    steer: [cap('A') + cap('D'), cap('←') + cap('→')],
+    turn: [cap('W') + cap('A') + cap('S') + cap('D'), cap('←') + cap('↑') + cap('↓') + cap('→')],
+  }
+  pads.move = pads.turn
+  const screen = touch() === 'touch'
+  if (!local)
     return (
-      head +
-      ask(
-        rules[e.game] +
-          (e.birth ? ' Your taps are added together.' : ' Beat ' + other + ' to win the last word.'),
-      ) +
-      '<div id="play">' +
-      (scored === null
-        ? B('play', 'I’m ready', 'pixel primary go')
-        : '<div class="myScore"><small>You got</small><strong>' +
-          score(e.game, scored) +
-          '</strong></div>' +
-          B('score', 'Hand it in', 'pixel primary go')) +
-      '</div>'
+      '<p class="hint">' +
+      finger +
+      (screen || control === 'touch'
+        ? ''
+        : ', or use ' + (control === 'tap' ? cap('Space') : pads[control][1])) +
+      '. You’ll see ' +
+      name(1 - me) +
+      '’s score as you play.</p>'
     )
-  if (e.game === 'most')
-    return (
-      head +
-      '<h4>Who’s more likely to…</h4>' +
-      e.asks
-        .map(
-          (text, i) =>
-            '<div class="askRow"><span>…' +
-            text +
-            '?</span><div>' +
-            s.players
-              .map((_, who) =>
-                B(
-                  'most-' + i + '-' + who,
-                  face(who) + name(who),
-                  'who2' + (picks[i] === who ? ' selected' : ''),
-                  'aria-pressed="' + (picks[i] === who) + '"',
-                ),
-              )
-              .join('') +
-            '</div></div>',
-        )
-        .join('') +
-      B(
-        'lock',
-        e.asks.every((_, i) => picks[i] !== undefined) ? 'Lock in my answers' : 'Answer all three',
-        'pixel primary',
-        e.asks.every((_, i) => picks[i] !== undefined) ? '' : 'disabled',
-      )
-    )
+  const wide = innerWidth > innerHeight
   return (
-    head +
-    ask(asks[e.game](other, s.active)) +
-    choices(e, () => '') +
-    B(
-      'lock',
-      choice === null ? 'Pick one' : 'Lock in my answer',
-      'pixel primary',
-      choice === null ? 'disabled' : '',
+    '<div class="pads">' +
+    [0, 1]
+      .map(
+        (i) =>
+          '<div class="p' +
+          i +
+          '">' +
+          face(i) +
+          '<b>' +
+          name(i) +
+          '</b><span>' +
+          (screen
+            ? (wide ? ['Left half', 'Right half'] : ['Bottom half', 'Top half'])[i]
+            : pads[control][i]) +
+          '</span></div>',
+      )
+      .join('') +
+    '</div>' +
+    (screen
+      ? '<p class="hint">' +
+        finger +
+        '. ' +
+        (wide ? 'Sit side by side.' : 'Lay the phone flat between you and sit at opposite ends.') +
+        '</p>'
+      : '')
+  )
+}
+const brief = (e) =>
+  stopName(e.birth ? placeName(s.city) : gameName(e.game) + ' · ' + placeName(s.city)) +
+  '<h2>' +
+  esc(e.title) +
+  '</h2><p class="story">' +
+  esc(e.story) +
+  '</p><p class="ask">' +
+  I('gamepad-2') +
+  '<span>' +
+  (e.birth ? 'Six seconds. Tap as fast as you can. Your taps are added together.' : games[e.game][4]) +
+  '</span></p>'
+// Both of you play at the same time.
+function racePanel(e, other) {
+  const { ready, start, scores } = s.play
+  if (local) return brief(e) + controls(e) + B('play', 'Start', 'pixel primary go')
+  if (scores[me] !== null)
+    return (
+      '<div class="center">' +
+      face(1 - me) +
+      heading('You got ' + scores[me], 'Waiting for ' + other) +
+      '<p>' +
+      other +
+      ' is finishing.</p></div>'
     )
+  if (start) {
+    // Everything's set, so go straight in.
+    setTimeout(() => s?.phase === 'play' && s.play.start && !playing && run(startPlay))
+    return '<div class="center">' + heading('Here we go', 'Get ready!') + '</div>'
+  }
+  return (
+    brief(e) +
+    controls(e) +
+    '<div class="readies">' +
+    [me, 1 - me]
+      .map(
+        (i) =>
+          '<span class="' +
+          (ready[i] ? 'yes' : '') +
+          '">' +
+          face(i) +
+          (i === me ? 'You' : name(i)) +
+          (ready[i] ? I('check') + 'Ready' : ': not ready yet') +
+          '</span>',
+      )
+      .join('') +
+    '</div>' +
+    (ready[me]
+      ? '<p class="hint">It starts as soon as ' + other + ' is ready.</p>'
+      : B('ready', 'I’m ready', 'pixel primary go'))
+  )
+}
+// You share a board and take turns.
+function duelPanel(e, other) {
+  const d = s.play.duel
+  if (briefed !== s.turn)
+    return (
+      brief(e) +
+      '<p class="hint">' +
+      (local ? 'Take turns on this screen. ' : 'Take turns, each on your own screen. ') +
+      name(d.turn) +
+      ' goes first.</p>' +
+      B('brief', 'Let’s play', 'pixel primary go')
+    )
+  const yours = local || d.turn === me,
+    seat = (i) =>
+      '<div class="seat p' +
+      i +
+      (d.turn === i ? ' on' : '') +
+      '">' +
+      face(i) +
+      '<b>' +
+      name(i) +
+      '</b>' +
+      (d.points ? '<strong>' + d.points[i] + '</strong>' : '') +
+      '</div>'
+  return (
+    '<div class="duel"><div class="seats">' +
+    seat(0) +
+    seat(1) +
+    '</div><p class="whose p' +
+    d.turn +
+    '" aria-live="polite">' +
+    (local || d.turn !== me
+      ? '<b>' + name(d.turn) + '</b>' + (yours ? ', ' + prompt(d) : ' is thinking…')
+      : '<b>Your turn</b>, ' + prompt(d)) +
+    '</p>' +
+    table(d, { play: yours, me: local ? 0 : me, names: names(), face }) +
+    '<details><summary>How this works</summary><p>' +
+    games[e.game][4] +
+    '</p>' +
+    (yours
+      ? B('giveup', (local ? name(d.turn) + ' gives' : 'I') + (local ? '' : ' give') + ' up', 'quiet')
+      : '') +
+    '</details></div>'
   )
 }
 const choices = (e, detail, extra = () => '') =>
@@ -1673,7 +1744,7 @@ function result() {
   const e = s.event,
     h = s.history.at(-1),
     going = s.travel && s.travel.mode !== 'stay',
-    game = e?.game && s.scores,
+    game = e?.game && s.play,
     bad = ['No deal', 'Lost'].includes(h.reason) || s.luck === false
   const title =
     h.reason === 'Last word'
@@ -1745,14 +1816,14 @@ function eventPanel() {
         : personal
           ? 'This one is only for ' + name(me) + '.'
           : s.votes[1 - me] !== null
-            ? name(1 - me) +
-              (e.game ? ' has had a go. Don’t say how it went!' : ' has chosen. Don’t say what!')
+            ? name(1 - me) + ' has chosen. Don’t say what!'
             : 'It’s your turn to answer.') +
       '</p></div>' +
       (talk ? firstVotes() : '') +
       B('reveal', 'I’m ' + name(me), 'pixel primary go')
     )
   if (s.phase === 'result') return result()
+  if (s.phase === 'play') return s.play.duel ? duelPanel(e, other) : racePanel(e, other)
   if (personal && me !== s.decider)
     return (
       (s.type === 'truth' ? stopName(placeName(s.city)) : '') +
@@ -1774,14 +1845,13 @@ function eventPanel() {
       (talk ? countdown() : '') +
       '<div class="center">' +
       face(1 - me) +
-      heading(e.game ? 'You’re done' : 'Your answer is locked in', 'Waiting for ' + other) +
+      heading('Your answer is locked in', 'Waiting for ' + other) +
       '<p>' +
       (talk
         ? 'Did you both switch? Did either of you? You’ll see in a moment.'
         : 'You’ll both see what happened at the same time.') +
       '</p></div>'
     )
-  if (e.game) return gamePanel(e, other)
   const alone = s.type === 'crisis' || (s.type === 'end' && lastChapter(s))
   return (
     (talk ? countdown() : '') +
@@ -2064,22 +2134,49 @@ function info(a) {
         '</p>',
     )
 }
-// Hands the panel over to the mini game until it has a score
-function startPlay() {
+// Opens the live game over the whole screen until there's a score
+async function startPlay() {
+  if (playing) return
   const e = epoch,
-    turn = s.turn
+    { turn } = s,
+    { seed, start } = s.play,
+    mine = session,
+    seat = (i) => ({ name: s.players[i].name, src: asset('face' + s.players[i].avatar + '.webp') }),
+    live = () => playing && epoch === e && s?.turn === turn && s.phase === 'play'
   playing = true
-  play(
-    s.event.game,
-    $('play'),
-    s.event.go || 'Tap!',
-    () => playing && epoch === e && s?.turn === turn && !!$('play'),
-    (n) => {
+  // The click that got us here is finished with. Nothing else should wait for the game.
+  playLive({
+    kind: s.event.game,
+    seed,
+    seats: local ? [seat(0), seat(1)] : [seat(me)],
+    rival: local ? null : seat(1 - me),
+    startAt: local ? undefined : performance.now() + start - clock - Date.now(),
+    touch: !!local && touch() === 'touch',
+    quit: !!local,
+    beep: sound,
+    live,
+    report: local
+      ? undefined
+      : async (n, at, over) => (await api({ ...mine, action: 'live', n, at, over })).rival,
+  })
+    .catch((err) => (toast(err.message), null))
+    .then(async (scores) => {
+      const here = live()
       playing = false
-      scored = n
+      if (!here) return poll()
+      if (!scores) return render()
+      if (local) return run(() => action('scores', { choice: scores }))
+      // The score has to arrive, so keep trying for a bit.
+      for (let tries = 0; tries < 5 && epoch === e; tries++) {
+        try {
+          return await action('score', { choice: scores[0] })
+        } catch (err) {
+          if (/moved on|no longer/.test(err.message)) return poll()
+          await new Promise((r) => setTimeout(r, 1200))
+        }
+      }
       render()
-    },
-  )
+    })
 }
 function remaining() {
   return Math.max(0, Math.ceil((s.deadline - Date.now() - clock) / 1000))
@@ -2237,15 +2334,15 @@ async function click(a) {
     render()
     return
   }
-  if (k === 'most') {
-    picks[+v] = +w
-    return render()
-  }
-  if (k === 'lock' && s.event?.game === 'most')
-    return action('choose', { choice: picks.reduce((sum, who, i) => sum + (who << i), 0) })
   if (k === 'lock' && choice !== null) return action('choose', { choice })
   if (k === 'play') return startPlay()
-  if (k === 'score' && scored !== null) return action('choose', { choice: scored })
+  if (k === 'ready') return action('ready')
+  if (k === 'brief') {
+    briefed = s.turn
+    return render()
+  }
+  if (k === 'move') return action('move', { choice: +v })
+  if (k === 'giveup') return action('quit')
   if (k === 'power') return powerPane()
   if (k === 'lastword') return wordPane()
   if (k === 'say') {
