@@ -1,4 +1,6 @@
 // Money values are in thousands of rupees. A turn represents a slice of life.
+import { cities, card, o, placeName } from './cities.js'
+export { cities, placeName }
 export const cast = [
   ['Kabir', 'Music producer', 'Earn ₹15k on each Date or Travel choice.', 26, 'fun'],
   ['Maya', 'Photographer', 'Earn ₹16k whenever you choose a travel memory.', 25, 'trip'],
@@ -12,18 +14,39 @@ export const cast = [
   ['Noor', 'Illustrator', 'Dates earn an extra 5 bond points.', 27, 'fun'],
   ['Sid', 'Architect', 'Get ₹25k back when you choose a home upgrade.', 29, 'home'],
   ['Ira', 'Game designer', 'Each successful matching game earns an extra ₹24k.', 28, 'match'],
-  ['Neel', 'Wildlife guide', 'Save up to ₹18k on each move or short visit.', 25, 'move'],
-  ['Riya', 'Mediator', 'Recover 5 bond whenever you reach a compromise in negotiation.', 26, 'talk'],
+  ['Neel', 'Wildlife guide', 'Save up to ₹18k whenever a choice sends you somewhere new.', 25, 'move'],
+  ['Riya', 'Mediator', 'Recover 5 bond whenever a second vote ends in a deal.', 26, 'talk'],
   ['Adi', 'Financial planner', 'Put ₹6k in your private wallet per stop instead of ₹3k.', 30, 'wallet'],
   ['Nila', 'Stylist', 'Earn ₹15k whenever either player skips a personal purchase.', 27, 'treat'],
 ]
-export const chapters = [
-  ['Bengaluru', 'Figuring it out', 21, 25],
-  ['Mulki', 'Taking chances', 26, 30],
-  ['Mumbai', 'Putting down roots', 31, 40],
-  ['Munnar', 'Second winds', 41, 55],
-  ['Udaipur', 'Golden years', 56, 65],
-]
+export const modes = {
+  quick: {
+    name: 'Quick life',
+    time: 'About 15 min',
+    spins: 'about 11 spins',
+    stops: 8,
+    talk: 30,
+    chapters: [
+      ['Figuring it out', 21, 32],
+      ['Putting down roots', 33, 50],
+      ['Golden years', 51, 65],
+    ],
+  },
+  full: {
+    name: 'Full life',
+    time: 'About 40 min',
+    spins: 'about 27 spins',
+    stops: 12,
+    talk: 45,
+    chapters: [
+      ['Figuring it out', 21, 25],
+      ['Taking chances', 26, 30],
+      ['Putting down roots', 31, 40],
+      ['Second winds', 41, 55],
+      ['Golden years', 56, 65],
+    ],
+  },
+}
 export const types = {
   start: ['Start', 'flag', '#ffe08b'],
   choice: ['Crossroads', 'signpost', '#ffab75'],
@@ -32,33 +55,50 @@ export const types = {
   chance: ['Life happens', 'zap', '#ffda7b'],
   secret: ['Treat yourself', 'shopping-bag', '#c8a7ff'],
   match: ['Same wavelength', 'brain', '#8edfff'],
+  ticket: ['Departures', 'plane', '#7fb8ff'],
   end: ['Milestone', 'star', '#ffe484'],
 }
-export const routes = ['cblhcpsclbm', 'blhcspmcbhl', 'clbhpmblcsh', 'lchbsmcplbh', 'bhclpmschbl'].map((r) => [
-  'start',
-  ...[...r].map(
-    (ch) => ({ c: 'choice', b: 'build', l: 'love', h: 'choice', p: 'chance', s: 'secret', m: 'match' })[ch],
-  ),
-  'end',
-])
+// Each chapter shuffles its own stops. The first four always lead to a decision for both players.
+export const stopMix = {
+  quick: {
+    opening: ['choice', 'love', 'build', 'ticket'],
+    rest: ['chance'],
+    extra: ['ticket', 'secret', 'match', 'choice'],
+  },
+  full: {
+    opening: ['choice', 'love', 'build', 'ticket'],
+    rest: ['choice', 'love', 'chance', 'secret', 'match', 'ticket'],
+    extra: ['chance', 'build', 'choice'],
+  },
+}
+// [title, description, counter, target in a full game, target in a quick game]
 export const goals = [
-  ['See the world', 'Make 3 travel memories.', 'trip', 3],
-  ['Something of our own', 'Invest in 3 projects.', 'build', 3],
-  ['The good days', 'Choose 4 dates or adventures.', 'fun', 4],
-  ['In sync', 'Agree on your first vote 6 times.', 'sync', 6],
-  ['Room to breathe', 'Retire with ₹4 lakh in the bank.', 'bank', 400],
-  ['Still got it', 'Finish with at least 85 bond.', 'bond', 85],
-  ['Safety net', 'Save ₹60k in your own wallet.', 'wallet', 60],
+  ['See the world', 'Make # travel memories.', 'trip', 4, 2],
+  ['Something of our own', 'Invest in # projects.', 'build', 3, 2],
+  ['The good days', 'Choose # dates or adventures.', 'fun', 5, 3],
+  ['In sync', 'Agree on your first vote # times.', 'sync', 10, 5],
+  ['Room to breathe', 'Retire with ₹# lakh in the bank.', 'bank', 500, 200],
+  ['Still got it', 'Finish with at least # bond.', 'bond', 80, 80],
+  ['Safety net', 'Save ₹#k in your own wallet.', 'wallet', 75, 35],
+  ['Full passport', 'Set foot in # different places.', 'places', 7, 4],
+  ['Peacemaker', 'Strike # deals on a second vote.', 'deal', 3, 2],
 ]
-const o = (text, cash = 0, bond = 0, tag = '', income = 0) => ({ text, cash, bond, tag, income })
-const card = (title, story, ...options) => ({ title, story, options })
+// 'to' is a city number, or a region for a surprise that stays hidden until you commit.
+export const regions = {
+  india: cities.flatMap((c, i) => (c.country === 'India' ? [i] : [])),
+  world: cities.flatMap((c, i) => (c.country === 'India' ? [] : [i])),
+  any: cities.map((_, i) => i),
+  beach: [1, 5, 18, 19, 21, 23],
+  hills: [3, 10],
+}
+const to = (place, text, cash, bond, income = 0) => ({ ...o(text, cash, bond, 'trip', income), to: place })
 export const events = {
   choice: [
     card(
       'The Goa invite',
       'Your closest friends moved their wedding to Goa. It’s next weekend.',
-      o('Book the flights', -46, 9, 'trip'),
-      o('Take the overnight bus', -15, 4, 'trip'),
+      to(5, 'Book the flights', -46, 9),
+      to(5, 'Take the overnight bus', -15, 4),
       o('Send a gift and stay home', -4, -3),
     ),
     card(
@@ -92,8 +132,8 @@ export const events = {
     card(
       'Two tickets out',
       'An airline glitch just put return tickets to Japan within reach. Your savings will take a hit.',
-      o('Book Japan', -125, 22, 'trip'),
-      o('Try a road trip instead', -28, 8, 'trip'),
+      to(12, 'Book Japan', -125, 22),
+      to('india', 'Try a road trip instead', -28, 8),
       o('Keep saving', 0, -3),
     ),
     card(
@@ -115,14 +155,14 @@ export const events = {
       'There’s a promotion on the table, but it puts one of you on the road most weeks.',
       o('Take the role', 20, -14, 'work', 9),
       o('Ask for remote work', 0, 4),
-      o('Travel together', -28, 7, 'trip', 3),
+      to('any', 'Travel together', -28, 7, 3),
     ),
     card(
       'The long way home',
       'A landslide closed the road. You could wait for it to clear or turn the detour into a holiday.',
       o('A hotel with a view', -23, 9, 'trip'),
       o('Sleep in the car', 0, -5),
-      o('Catch the next train', -6, 2),
+      to('india', 'Catch the next train, wherever it goes', -6, 2),
     ),
   ],
   build: [
@@ -166,13 +206,13 @@ export const events = {
       'A run-down house is looking for new owners. It could make a lovely homestay.',
       o('Buy and restore it', -180, 8, 'build', 18),
       o('Manage it part-time', 0, -5, 'work', 4),
-      o('Just stay the weekend', -16, 5, 'trip'),
+      to('beach', 'Skip it. Weekend by the sea', -16, 5),
     ),
     card(
       'The old camera',
       'Your travel videos are picking up views. A brand wants a whole series.',
       o('Shoot your own series', -38, 7, 'build', 6),
-      o('Take their script', 42, -8),
+      to('world', 'Let the brand fly you out', 12, -4),
       o('Keep the memories private', 0, 4, 'fun'),
     ),
   ],
@@ -180,7 +220,7 @@ export const events = {
     card(
       'One free Sunday',
       'Both your calendars are empty for the first time in months.',
-      o('Book a hill station stay', -32, 12, 'trip'),
+      to('hills', 'Book a hill station stay', -32, 12),
       o('Picnic in the park', -3, 5, 'fun'),
       o('Catch up on freelance work', 19, -8),
     ),
@@ -201,7 +241,7 @@ export const events = {
     card(
       'Leave approved',
       'A pair of seats opened up at a five-day surf camp on the coast.',
-      o('Head to the beach', -38, 14, 'trip'),
+      to('beach', 'Head to the beach', -38, 14),
       o('Plan a day hike', -7, 6, 'fun'),
       o('Cash in the leave', 28, -6),
     ),
@@ -209,7 +249,7 @@ export const events = {
       'A little tradition',
       'One of you finds a box of your old photos while packing.',
       o('Make an album together', -4, 7, 'fun'),
-      o('Revisit your first trip', -36, 14, 'trip'),
+      to('india', 'Revisit your first trip', -36, 14),
       o('Sell the film camera', 16, -5),
     ),
     card(
@@ -247,6 +287,31 @@ export const events = {
       'Your luggage is still at the airport. In another city.',
       o('Emergency shopping', -17, -4),
     ),
+    card(
+      'Wrong platform',
+      'You got on the right train at the wrong time. It’s going to {city}. You may as well stay.',
+      to('india', 'Two stops in {city}', -4, 4),
+    ),
+    card(
+      'The office raffle',
+      'You bought one ticket to be polite. It just won you flights to {city}.',
+      to('world', 'Free flights to {city}', 0, 9),
+    ),
+    card(
+      'Storm diversion',
+      'Your flight home has landed in {city} instead. The airline is paying for the hotel.',
+      to('any', 'Stuck in {city}, happily', 0, 3),
+    ),
+    card(
+      'The transfer letter',
+      'Your company is opening an office in {city}. They picked you. They’ve also booked the movers.',
+      { ...to('any', 'Relocated to {city}', 0, -2), mode: 'move', tag: 'work' },
+    ),
+    card(
+      'A cousin’s wedding',
+      'Four days, eleven outfits and one venue: {city}. You leave tonight.',
+      to('india', 'Off to {city}', -12, 7),
+    ),
   ],
   match: [
     ['Midnight cravings', 'It’s 1 am. What are we ordering?', 'Dosa', 'Biryani', 'Ice cream'],
@@ -268,35 +333,8 @@ export const events = {
     ['Limited sneakers', 'They finally have your size.', 21],
     ['Noise cancelling', 'Studio headphones on sale.', 25],
   ].map(([t, s, n]) => card(t, s, o('Use my wallet', -n), o('Quietly use joint funds', -n), o('Walk away'))),
+  // The last star of the game
   end: [
-    card(
-      'The next chapter',
-      'Your lease is up. A job offer by the sea could change everything. Moving needs two yeses.',
-      o('Move to the coast', -44, 13, 'trip'),
-      o('Try a short stay', -19, 7, 'trip'),
-      o('Keep your base', 0, 0),
-    ),
-    card(
-      'The surf school',
-      'Your favourite surf coach is retiring. Will you take over the school together?',
-      o('Buy into the school', -110, 11, 'build', 12),
-      o('Sponsor a board', -12, 5, 'fun'),
-      o('Pass this time', 0, 0),
-    ),
-    card(
-      'A place of our own',
-      'Your building is going up for sale. This is your chance to stay for good.',
-      o('Buy the apartment', -175, 15, 'home', 10),
-      o('Renovate the rental', -28, 7, 'home'),
-      o('Keep renting', 0, 0),
-    ),
-    card(
-      'Time for a reset',
-      'A year off together or one more push for retirement?',
-      o('Take a sabbatical', -140, 23, 'trip'),
-      o('Work one last contract', 75, -14),
-      o('Keep your routine', 0, 0),
-    ),
     card(
       'One last spin',
       'The alarm clock is finally off. How do you want to spend the first day of retirement?',
@@ -304,195 +342,136 @@ export const events = {
       o('Throw a party', -42, 12, 'fun'),
       o('Chai on the balcony', 0, 3, 'fun'),
     ),
+    card(
+      'The house with the good light',
+      'The kids next door call you legends. A seaside cottage is up for sale and so is your old scooter.',
+      o('Buy the cottage', -160, 20, 'home'),
+      o('Buy back the scooter', -24, 10, 'fun'),
+      o('Stay exactly here', 0, 4),
+    ),
+    card(
+      'Speech, speech!',
+      'Everyone you’ve met along the way is in one room. Somebody hands you both a microphone.',
+      o('Announce a scholarship', -120, 18, 'build'),
+      o('Sing. Badly', 0, 9, 'fun'),
+      o('Thank everyone and sit down', 0, 3),
+    ),
   ],
 }
 
-// The first crossroads in each chapter is tied to the place on the board.
-export const localStories = [
-  card(
-    'One hour to showtime',
-    'A band just pulled out of an Indiranagar gig. You could take their slot, but the sound check has already started.',
-    o('Book a cab and play', 14, 5, 'fun'),
-    o('Take the metro and watch', -3, 8, 'fun'),
-    o('Finish a client pitch', 22, -4, 'work'),
-  ),
-  card(
-    'First light in Mulki',
-    'The surf instructor has two places left in tomorrow’s class. The boat leaves at 5 am.',
-    o('Book the five-day course', -32, 14, 'trip'),
-    o('Rent a kayak on the Shambhavi', -4, 6, 'fun'),
-    o('Sleep in and work later', 12, -2),
-  ),
-  card(
-    'A local train gamble',
-    'An investor can meet you in Bandra in 40 minutes. You’re still eating pav bhaji at Marine Drive.',
-    o('Catch the local and pitch', -18, -5, 'build', 7),
-    o('Ask for a video call', 0, 0, 'work', 2),
-    o('Stay for sunset', -2, 6, 'fun'),
-  ),
-  card(
-    'A plot twist',
-    'A tea grower in Munnar is looking for partners to sell directly to cafés. The first batch is already packed.',
-    o('Launch a tea brand', -98, 7, 'build', 12),
-    o('Buy a few crates for friends', -8, 5, 'fun'),
-    o('Stick to the tasting', 0, 2),
-  ),
-  card(
-    'Across Lake Pichola',
-    'A boatman waves you over at the edge of Lake Pichola. He knows a quiet spot to watch the sun go down.',
-    o('Charter a sunset boat', -14, 9, 'trip'),
-    o('Join the shared ride', -3, 5, 'fun'),
-    o('Walk the ghats together', 0, 3, 'fun'),
-  ),
-]
+// City-specific cards appear before the general deck whenever you land somewhere new.
+export const local = (city, type) =>
+  type === 'choice'
+    ? [cities[city].story, cities[city].extra]
+    : cities[city][type]
+      ? [cities[city][type]]
+      : []
 
-export const jobs = ['Design studio', 'Surf camp', 'Film crew', 'Tea estate', 'Wedding planning']
-export const destinations = [
-  ['Bengaluru', 'Take a design job in Indiranagar', 'Play an open mic on Church Street', 55, 8, 14],
-  ['Mulki', 'Run a riverside surf camp', 'Learn to surf for a week', 36, 5, 18],
-  ['Mumbai', 'Join a film crew in Bandra', 'Spend a weekend at a film festival', 80, 12, 24],
-  ['Munnar', 'Manage a tea estate', 'Hike through the tea gardens', 42, 6, 12],
-  ['Udaipur', 'Plan weddings by Lake Pichola', 'Try a miniature painting workshop', 60, 9, 17],
-]
-export const placeName = (i) => destinations[i][0]
-export function opportunity(home, job, trip, currentRaise = 0) {
-  const [workCity, work, , , raise] = destinations[job],
-    [tripCity, , activity, , , fare] = destinations[trip]
-  const move = {
-    ...o(work + ' · ' + workCity, -destinations[job][3], 3, 'work', raise - currentRaise),
-    city: job,
-    mode: 'move',
-    raise,
+const move = (i, raise) => ({
+  ...o(cities[i].work + ' · ' + cities[i].name, -cities[i].cost, 3, 'work', cities[i].raise - raise),
+  city: i,
+  mode: 'move',
+  raise: cities[i].raise,
+})
+const visit = (i, off = 0) => ({
+  ...o(
+    cities[i].visit + ' · ' + cities[i].name,
+    -Math.round(cities[i].fare * (1 - off)),
+    cities[i].country === 'India' ? 9 : 13,
+    'trip',
+  ),
+  city: i,
+  mode: 'visit',
+})
+const stay = (home, text = 'Stay in ' + placeName(home), cash = 0, bond = 2) => ({
+  ...o(text, cash, bond),
+  city: home,
+  mode: 'stay',
+})
+
+// The star at the end of a chapter. pickCity(region) prefers places you haven't seen.
+export function opportunity(home, raise, pickCity, roll) {
+  const a = pickCity('job')
+  if (roll < 0.4) {
+    const b = pickCity('any')
+    return card(
+      'Where to next?',
+      'A job in ' +
+        placeName(a) +
+        ' would mean moving home. Or visit ' +
+        placeName(b) +
+        ' for two stops and come back to ' +
+        placeName(home) +
+        '.',
+      move(a, raise),
+      visit(b),
+      stay(home),
+    )
   }
-  const visit = { ...o(activity + ' · ' + tripCity, -fare, 9, 'trip'), city: trip, mode: 'visit' }
-  const stay = { ...o('Stay in ' + placeName(home), 0, 2), city: home, mode: 'stay' }
+  if (roll < 0.7) {
+    const b = pickCity('job')
+    return card(
+      'Two offers, one suitcase',
+      'Both letters arrived this morning: ' +
+        placeName(a) +
+        ' and ' +
+        placeName(b) +
+        '. Both want an answer by tonight.',
+      move(a, raise),
+      move(b, raise),
+      stay(home),
+    )
+  }
   return card(
-    'Where to next?',
-    'A job in ' +
-      workCity +
-      ' would mean moving home. Or visit ' +
-      tripCity +
-      ' for two stops and come back to ' +
-      placeName(home) +
-      '.',
-    move,
-    visit,
-    stay,
+    'The spinning globe',
+    'A job is waiting in ' +
+      placeName(a) +
+      '. Or shut your eyes, spin the globe and go wherever your finger lands.',
+    move(a, raise),
+    to('any', 'Spin the globe', -30, 11),
+    stay(home),
   )
 }
-export const localExtras = [
-  card(
-    'A Sunday at Cubbon Park',
-    'A book club needs a pair of hosts. You had planned to spend the morning doing absolutely nothing.',
-    o('Host and meet new people', -3, 7, 'fun'),
-    o('Run a paid workshop', 12, -2, 'work'),
-    o('Read under the trees', 0, 3),
-  ),
-  card(
-    'A board of your own',
-    'The family surf shop in Mulki is letting go of two handmade longboards.',
-    o('Buy the pair', -48, 13, 'fun'),
-    o('Rent and paddle out', -4, 7, 'fun'),
-    o('Help out at the shop', 8, 1, 'work'),
-  ),
-  card(
-    'Rain over Bandra',
-    'The last train home is cancelled. A tiny jazz bar is still open.',
-    o('Stay for the last set', -7, 9, 'fun'),
-    o('Share a taxi', -2, 3),
-    o('Wait it out at the station', 0, -2),
-  ),
-  card(
-    'A view above the clouds',
-    'A guesthouse in Munnar will trade two nights for help fixing the place up.',
-    o('Pack your bags', -8, 9, 'trip'),
-    o('Host a tea tasting', 13, -2, 'work'),
-    o('Walk home through the hills', 0, 3),
-  ),
-  card(
-    'The potter’s wheel',
-    'In Udaipur a ceramicist offers you the keys to his studio on Sundays.',
-    o('Sell mugs at the bazaar', -28, 2, 'build', 5),
-    o('Learn to throw clay', -6, 7, 'fun'),
-    o('Buy a cup', -1, 2),
-  ),
-]
-
-// Spins 1 to 4 always land on a shared choice. The first date or work
-// decision on arrival can draw a card unique to the current location.
-export const arrival = {
-  love: [
-    card(
-      'Last train from MG Road',
-      'The encore just started. The last metro leaves in ten minutes.',
-      o('Stay and split a cab', -2, 6, 'fun'),
-      o('Run for the metro', 0, 2),
-      o('Work the merch table', 5, -1, 'work'),
-    ),
-    card(
-      'Sunrise on the Shambhavi',
-      'A friend has a spare canoe and a very early alarm.',
-      o('Pack breakfast and paddle', -2, 8, 'fun'),
-      o('Meet them for dosa', -1, 4, 'fun'),
-      o('Cover a morning surf lesson', 6, -2, 'work'),
-    ),
-    card(
-      'The matinee',
-      'Two balcony seats just opened up at a single-screen cinema in Bandra. You both have deadlines.',
-      o('Call it an early weekend', -4, 8, 'fun'),
-      o('Catch a late show', -2, 4, 'fun'),
-      o('Take the overtime', 9, -3, 'work'),
-    ),
-    card(
-      'A break in the mist',
-      'For the first time all week, you can see the hills beyond Munnar.',
-      o('Hire a jeep to Top Station', -6, 9, 'fun'),
-      o('Walk to a tea stall', -1, 5, 'fun'),
-      o('Photograph a homestay', 10, -2, 'work'),
-    ),
-    card(
-      'Dinner over the lake',
-      'A rooftop restaurant in Udaipur has a cancellation just before sunset.',
-      o('Take the window table', -6, 8, 'fun'),
-      o('Share kachoris on the ghat', -1, 5, 'fun'),
-      o('Pick up a catering shift', 7, -2, 'work'),
-    ),
-  ],
-  build: [
-    card(
-      'A Church Street pop-up',
-      'A bookstore in Bengaluru offers you its empty upstairs room on weekends.',
-      o('Set up a listening room', -28, 5, 'build', 4),
-      o('Host a one-off gig', 8, 1, 'work'),
-      o('Keep Sundays free', 0, 3),
-    ),
-    card(
-      'Wax and repairs',
-      'The Mulki surf school needs someone to fix the boards that come back dinged.',
-      o('Buy a repair kit', -26, 3, 'build', 5),
-      o('Help for the weekend', 10, 0, 'work'),
-      o('Spend the day in the water', -3, 6, 'fun'),
-    ),
-    card(
-      'A Bandra edit suite',
-      'A Mumbai film editor is moving abroad. She offers you her equipment and two clients.',
-      o('Buy the setup', -64, 1, 'build', 9),
-      o('Rent it for a pilot', -9, 2, 'build', 2),
-      o('Pass on the lease', 0, 3),
-    ),
-    card(
-      'A spare room in Munnar',
-      'A tea estate needs a place to host visitors during picking season.',
-      o('Furnish a guest room', -38, 1, 'build', 6),
-      o('Guide a weekend tour', 12, -1, 'work'),
-      o('Keep the room for family', 0, 5),
-    ),
-    card(
-      'The guest list',
-      'An Udaipur planner needs someone to ferry guests between the hotels and Lake Pichola.',
-      o('Lease a minibus', -52, -2, 'build', 9),
-      o('Manage the guest list', 16, -1, 'work'),
-      o('Decline the contract', 0, 2),
-    ),
-  ],
+// Departures stops can change the board in the middle of a chapter.
+export function departure(home, raise, away, pickCity, roll) {
+  const back = away ? stay(home, 'Head home to ' + placeName(home), 0, 3) : stay(home, 'Stay put', 0, 0)
+  if (roll < 0.3) {
+    const a = pickCity('any')
+    return card(
+      'Two seats left',
+      'The gate for ' +
+        placeName(a) +
+        ' closes in twenty minutes. The next desk is selling a ticket with no name on it.',
+      visit(a),
+      to('any', 'The mystery ticket', -18, 8),
+      back,
+    )
+  }
+  if (roll < 0.55) {
+    const a = pickCity('india'),
+      b = pickCity('world')
+    return card(
+      'The departures board',
+      'Two flights are boarding. One is ' + placeName(a) + ', the other is ' + placeName(b) + '.',
+      visit(a, 0.2),
+      visit(b, 0.2),
+      back,
+    )
+  }
+  if (roll < 0.8)
+    return card(
+      'Pack for anything',
+      'A travel agent slides two sealed envelopes across the counter. She won’t say what’s inside.',
+      to('india', 'The thin envelope: somewhere in India', -12, 7),
+      to('world', 'The thick envelope: somewhere far away', -42, 14),
+      back,
+    )
+  const a = pickCity('job')
+  return card(
+    'One-way offer',
+    'The person beside you on the bench is hiring in ' + placeName(a) + '. They’re boarding now.',
+    move(a, raise),
+    visit(a),
+    back,
+  )
 }
