@@ -2,15 +2,15 @@ import { display, focus, showPerson, walk, viewControl } from './view.js'
 import icons from './icons.js'
 import qr from './qr.js'
 import {
-  bills,
   cast,
   cities,
   crosses,
-  goals,
+  dreams,
   household,
   modes,
   paydays,
   placeName,
+  powers,
   shared,
   types,
 } from './deck.js'
@@ -19,15 +19,19 @@ import {
   join,
   act,
   expire,
-  progress,
   percent,
-  target,
   chapters,
   stops,
   lastChapter,
   fallout,
   wear,
+  goals,
+  canUse,
+  canSay,
 } from './game.js'
+import { gameNames, skill } from './games.js'
+import { play, rules, score } from './play.js'
+import { ending } from './ending.js'
 
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -81,6 +85,14 @@ let screen = 'home',
   unpaid = false,
   avatar = 0,
   host = null,
+  // The dream being picked, and the one the other player already has
+  dream = null,
+  taken = null,
+  draft = null,
+  // Mini games: what's been picked or scored so far, and whether one is being played right now
+  picks = [],
+  scored = null,
+  playing = false,
   username = '',
   first,
   code = '',
@@ -126,7 +138,7 @@ function tools() {
 
 let preview = Math.floor(Math.random() * cities.length)
 // The board shown outside a game
-const demo = 'start career family love money ticket friends match build health secret chance end'.split(' ')
+const demo = 'start career family love money ticket friends game choice health secret chance end'.split(' ')
 const show = (mode) =>
   display({ mode, city: preview, route: demo, seed: 0, pos: mode === 'home' ? 6 : 0, cast: [0, 1] })
 const landscape = () => '<div class="wash"></div>'
@@ -153,13 +165,11 @@ const feeling = (n) =>
 // What the board guide adds to each stop's one-line description
 const tips = {
   start: 'You move together and take turns spinning.',
-  build: 'The extra money comes with your next payday and every payday after it.',
   ticket: 'A trip lasts two stops, then you go home. Taking a job somewhere means moving there for good.',
   chance: 'It might cost you, pay you or put you on a plane.',
-  secret:
-    'Pay with your own pocket money and nobody minds. Use shared money in secret and your partner finds out two turns later, which costs you 6 bond.',
-  match: 'The same answer wins ₹20,000 and 10 bond. You only get one try.',
-  end: 'Take a job in a new city, go on a trip or stay. In the last chapter, this is where you retire.',
+  secret: 'Keep it to yourself, come clean or walk away. About two in three secrets come out later.',
+  game: 'There are ten kinds. Win one and you can overrule your partner, once, when you disagree.',
+  end: 'Take a job in a new city, go on a trip or stay. In the last chapter, there’s one final question.',
 }
 const navCity = () =>
   '<div class="travelbar">' +
@@ -249,6 +259,7 @@ function home() {
   epoch++
   modal = ''
   anim = false
+  playing = false
   choice = null
   gate = false
   busy = false
@@ -263,8 +274,8 @@ function home() {
     ' Two-player board game</div>' +
     '<h1>Jodi' +
     heart +
-    '</h1><h3>Build a life together. Try to agree on it.</h3>' +
-    '<p>A board game for two. Spin, see where life takes you, then each choose in secret. Pick the same thing and you both win.</p>' +
+    '</h1><h3>You promised each other everything. Now try to agree on it.</h3>' +
+    '<p>Two people, two dreams, one life. Fall in love, fight about money, keep a secret, have a baby or don’t. Can you both get what you want by 65?</p>' +
     '<div class="actions">' +
     (resumable ? B('resume', I('rotate-cw') + 'Continue your game' + I('chevron-right'), 'pixel mint') : '') +
     (file
@@ -325,12 +336,12 @@ function legend(t) {
     heading('Board guide', 'What each stop does') +
       '<div class="legend"><span class="badge" style="background:#ffc02e">' +
       I('banknote') +
-      '</span><div><b>Payday mark</b><p>The gold line across the road. Cross it to collect both salaries, minus ₹' +
-      bills +
-      'k of bills. There are two in every chapter.</p></div></div><h4>You decide together</h4>' +
+      '</span><div><b>Payday mark</b><p>The gold line across the road. Cross it and your pay comes in. There are two in every chapter.</p></div></div><h4>You decide together</h4>' +
       shared.map(item).join('') +
       '<h4>Something different</h4>' +
-      ['match', 'secret', 'chance', 'end'].map(item).join('') +
+      ['game', 'secret', 'chance', 'end'].map(item).join('') +
+      '<h4>These can turn up anywhere</h4>' +
+      ['sequel', 'truth', 'crisis'].map(item).join('') +
       B('close', 'Got it', 'pixel primary'),
   )
 }
@@ -346,66 +357,66 @@ const fact = (icon, title, text, color = '#ffe3a3') =>
   '</p></div></div>'
 const guide = [
   [
-    'Grow old together',
-    'You’re both 21. Get to 65 as a team.',
+    'Keep your promise',
+    'You’re 21, in love, and you each have a dream. You promised they’d both come true.',
     fact(
-      'coins',
-      'Don’t run out of shared money',
-      'You only get paid when you cross a payday mark, so make it last.',
-      '#c4dc72',
+      'target',
+      'Three dreams',
+      'One each, and one you share. They’re always at the top of the screen.',
+      '#8edfff',
     ) +
       fact(
-        'heart',
-        'Don’t drift apart',
-        'Your bond drops by ' + wear + ' at every stop, so keep building it up.',
-        '#ff9dac',
+        'signpost',
+        'Every big choice counts',
+        'Choices move dreams forwards or backwards. Often what helps yours hurts theirs.',
+        '#ffab75',
       ) +
       fact(
-        'target',
-        'Finish your secret goals',
-        'You each get three. Whoever completes more wins the game.',
-        '#8edfff',
+        'heart',
+        'Stay together',
+        'You both lose if the money runs out or your bond does. Bond drops by ' + wear + ' at every stop.',
+        '#ff9dac',
       ),
   ],
   [
     'How a turn works',
     'It takes about a minute.',
-    fact('dice-5', '1. Spin', 'You both move 1 to 4 stops. Cross a payday mark and your salaries come in.') +
-      fact('map-pin', '2. Land', 'A card tells you where you are and what’s going on.', '#ffb9a3') +
+    fact('dice-5', '1. Spin', 'You both move 1 to 4 stops. Cross a payday mark and your pay comes in.') +
       fact(
-        'lock',
-        '3. Choose in secret',
-        'You each pick one of three options without telling the other.',
-        '#c8a7ff',
+        'map-pin',
+        '2. Land',
+        'Something happens: a crossroads, a mini game, a temptation, a fight.',
+        '#ffb9a3',
       ) +
+      fact('lock', '3. Choose in secret', 'You each pick an option without telling the other.', '#c8a7ff') +
       fact(
         'sparkles',
-        '4. See what happens',
-        'Money, bond, jobs, kids and cities can all change.',
+        '4. Live with it',
+        'Some choices come back years later. Not always kindly.',
         '#88dfb2',
       ),
   ],
   [
-    'What if you disagree?',
-    'You get one more try, still in secret. Stick with your answer, or switch to theirs?',
+    'When you disagree',
+    'You get one more try, still in secret. Stick with your answer, or give in to theirs?',
     '<div class="table">' +
       row('You pick the same thing', '<span class="up">It’s a deal</span>') +
       row('You both stick', bond(fallout.held.bond)) +
       row('You both switch', money(fallout.crossed.cash)) +
       row('One of you picks something new', bond(fallout.missed.bond) + ' ' + money(fallout.missed.cash)) +
-      '</div><p>If you still don’t match, neither of you gets what you wanted.</p>',
+      '</div><p>Got the last word from a mini game? Use it here, and your answer simply wins. It costs 8 bond.</p>',
   ],
   [
-    'Life moves you around',
-    'There are ' + cities.length + ' places you can end up in.',
-    fact('plane', 'Trips last two stops', 'Then you go back home.', '#7fb8ff') +
-      fact('house', 'A new job can move you for good', 'New home, new pay.', '#88dfb2') +
-      fact(
-        'shuffle',
-        'The board changes when you move',
-        'New city, new road, new order of stops.',
-        '#ffda7b',
-      ),
+    'Your tricks',
+    'Three things that can turn a game around.',
+    fact(
+      'zap',
+      'Your power',
+      'Each character has one, and it works once per chapter. The button lights up when you can use it.',
+      '#ffda7b',
+    ) +
+      fact('gamepad-2', 'Mini games', 'Win one to earn the last word in a future argument.', '#8edfff') +
+      fact('eye-off', 'Secrets', 'They help your own dream. Until they come out.', '#c8a7ff'),
   ],
 ]
 function help(page = 0) {
@@ -433,12 +444,14 @@ function setup(m, blocked = null) {
   host = blocked
   avatar = blocked === 0 ? 1 : 0
   username = ''
+  dream = null
   modal = 'cast'
   showCast()
 }
 
 function showCast() {
-  const [n, job, skill, salary] = cast[avatar]
+  const [n, job, power] = cast[avatar],
+    [title2, sign, does] = powers[power]
   const title =
     mode === 'local'
       ? 'Player 1'
@@ -455,12 +468,12 @@ function showCast() {
       n +
       '</h3><b>' +
       job +
-      '</b><em>' +
-      'Earns ' +
-      cash(salary) +
-      ' every payday</em><p><b>Special skill</b>' +
-      skill +
-      '</p></div></div>' +
+      '</b><p><b>' +
+      I(sign) +
+      title2 +
+      '</b>' +
+      does +
+      ' <i>Once per chapter.</i></p></div></div>' +
       '<div class="roster">' +
       cast
         .map(([name, role], i) =>
@@ -485,12 +498,52 @@ function showCast() {
       '" maxlength="15" autocomplete="off" value="' +
       esc(username) +
       '"></label><button class="pixel primary">' +
-      { create: 'Get my code', join: 'Join game', local: 'Next: player 2', second: 'Start game' }[mode] +
+      'Next: your dream' +
       I('arrow-right') +
       '</button></form></div>',
     true,
   )
   showPerson(avatar)
+}
+// Everyone picks what they want most from life. Out loud, so the other one knows exactly what's at stake.
+function showDream() {
+  modal = 'dream'
+  const who = draft.name.trim() || cast[draft.avatar][0]
+  pane(
+    heading(esc(who) + ' · ' + modes[length].name, 'What do you want most?') +
+      '<p>This is your dream. Your partner will know it, and promise to help. You’ll share a third one, too.</p>' +
+      '<div class="wishes">' +
+      Object.entries(dreams)
+        .map(([key, [title, sign, color, what]]) =>
+          B(
+            'wish-' + key,
+            '<span class="badge" style="background:' +
+              color +
+              '">' +
+              I(sign) +
+              '</span><span><b>' +
+              title +
+              '</b><small>' +
+              (taken === key ? 'Your partner’s dream' : what) +
+              '</small></span>',
+            'wish ' + (dream === key ? 'selected' : ''),
+            'aria-pressed="' + (dream === key) + '" ' + (taken === key ? 'disabled' : ''),
+          ),
+        )
+        .join('') +
+      '</div>' +
+      B(
+        'dreamt',
+        dream
+          ? { create: 'Get my code', join: 'Join game', local: 'Next: player 2', second: 'Start your life' }[
+              mode
+            ] + I('arrow-right')
+          : 'Pick one',
+        'pixel primary',
+        dream ? '' : 'disabled',
+      ),
+    true,
+  )
 }
 function askCode() {
   modal = 'join'
@@ -523,7 +576,11 @@ function lobby() {
     B('invite', I('link') + 'Copy a link to send', 'pixel primary') +
     '<div class="lobbyfoot">' +
     img(mine().avatar) +
+    '<div>' +
     name(me) +
+    '<small>' +
+    dreams[mine().dream][0] +
+    '</small></div>' +
     ' <span>Waiting for your partner<span class="blink">...</span></span></div></section></div>'
 }
 async function api(data) {
@@ -574,14 +631,16 @@ function cashIn() {
     'beforeend',
     '<div class="payPop"><small>Payday!</small><strong>' +
       amt(s.paid) +
-      '</strong><span>after bills</span></div>',
+      '</strong><span>Your pay is in</span></div>',
   )
 }
 function startTurn(before) {
   screen = 'board'
   const spun = before?.phase === 'spin' && s.phase !== 'spin' && s.turn === before.turn
   if (!before || before.phase !== s.phase || before.turn !== s.turn) {
-    choice = null
+    choice = scored = null
+    picks = []
+    playing = false
     gate = false
     landed = spun
     // Anything that changed between turns gets its own popup before the next spin.
@@ -638,7 +697,7 @@ async function resume(target) {
     // Time does not run while a shared-device game is closed.
     if (local.phase === 'talk') local.deadline = Math.max(local.deadline || 0, Date.now() + 20000)
     expire(local)
-    me = local.active
+    me = local.phase === 'personal' ? (local.decider ?? local.active) : local.active
     if (['vote', 'talk'].includes(local.phase) && local.votes[me] !== null) me = 1 - me
     s = local
     gate = ['vote', 'talk', 'personal'].includes(s.phase)
@@ -668,13 +727,22 @@ async function peek() {
   }
   const res = await api({ action: 'peek', code })
   length = res.mode
+  taken = res.dream ?? null
   setup('join', res.host)
 }
-async function profile() {
-  const profile = { avatar, name: $('nickname').value, recent: get('told') || [] }
+// Character first, then dream
+function profile() {
+  draft = { avatar, name: $('nickname').value, recent: get('told') || [] }
+  if (mode === 'local' || mode === 'create') taken = null
+  if (dream === taken) dream = null
+  showDream()
+}
+async function dreamt() {
+  const profile = { ...draft, dream }
   if (mode === 'local') {
     first = profile
-    setup('second', avatar)
+    taken = dream
+    setup('second', first.avatar)
     return
   }
   if (mode === 'second') {
@@ -700,20 +768,27 @@ async function action(action, params = {}, id = me) {
     if (action === 'next' && local.phase === 'result' && !local.ready[1 - id]) act(local, 1 - id, data)
     s = local
     // The second vote starts with the spinner again, then the device goes back across.
-    me = ['vote', 'talk'].includes(s.phase) && s.votes[s.active] !== null ? 1 - s.active : s.active
+    const held = me
+    me =
+      s.phase === 'personal'
+        ? s.decider
+        : ['vote', 'talk'].includes(s.phase) && s.votes[s.active] !== null
+          ? 1 - s.active
+          : s.active
     put('local', local)
     startTurn(before)
     if (action !== 'next' && ['vote', 'personal', 'talk'].includes(s.phase)) {
-      choice = null
-      // Whoever spun is already holding the device, so they go straight in.
-      gate = action !== 'spin'
+      choice = scored = null
+      picks = []
+      // Whoever spun is already holding the device, so they go straight in. The landing card handles the rest.
+      gate = action === 'choose' || (before.phase !== 'spin' && held !== me)
       if (!anim) render()
     }
   } else accept(await api({ ...session, ...data }))
 }
 let failures = 0
 async function poll() {
-  if (!session || waiting || busy || anim || document.hidden) return
+  if (!session || waiting || busy || anim || playing || document.hidden) return
   const e = epoch
   waiting = true
   try {
@@ -758,10 +833,42 @@ function timeline() {
 }
 const whereabouts = () =>
   s.visitLeft > 0 ? 'Trip · ' + plural(s.visitLeft, 'stop') + ' left' : s.city === s.base ? 'Home' : 'Away'
+// Whose dream is it? "Maya’s dream", or "Your shared dream"
+const whose = (i) => (i === 2 ? 'Your shared dream' : name(i) + '’s dream')
+const dreamFace = (g) => (g.who === 2 ? heart : face(g.who))
+const bar = (g) =>
+  '<span class="bar"><u style="width:' +
+  Math.round((100 * g.now) / g.need) +
+  '%;background:' +
+  (g.done ? '#e8a512' : '#2f9e8f') +
+  '"></u></span>'
+const dreamPill = (g) =>
+  B(
+    'dreams',
+    dreamFace(g) +
+      '<span><small>' +
+      (g.who === 2 ? 'Both of you' : name(g.who)) +
+      '</small><b>' +
+      dreams[g.key][0] +
+      '</b>' +
+      bar(g) +
+      '</span><strong>' +
+      (g.done ? I('check') : g.now + '<sup>/' + g.need + '</sup>') +
+      '</strong>',
+    'dream' + (g.done ? ' done' : ''),
+    'aria-label="' +
+      whose(g.who) +
+      ': ' +
+      dreams[g.key][0] +
+      ', ' +
+      (g.done ? 'came true' : g.now + ' of ' + g.need) +
+      '"',
+  )
 function hud() {
   // Don't give a surprise away before the card that explains it
   const before = (anim || landed) && s.phase === 'result' && s.receipt,
-    now = before ? { ...s.receipt.from, bank: s.receipt.from.bank + (s.paid || 0) } : { ...s }
+    now = before ? { ...s.receipt.from, bank: s.receipt.from.bank + (s.paid || 0) } : { ...s },
+    list = goals(before ? { ...s, points: now.points, done: s.done.filter((k) => !s.fresh.includes(k)) } : s)
   if (unpaid) now.bank -= s.paid
   return (
     '<header class="hud">' +
@@ -817,12 +924,21 @@ function hud() {
       'card bond',
     ) +
     B('pause', I('menu'), 'card more', 'aria-label="Menu" title="Menu"') +
-    '</header>'
+    '<div class="dreams">' +
+    list.map(dreamPill).join('') +
+    '</div></header>'
   )
 }
 const untilPay = () => {
   const n = paydays(stops(s)).find((stop) => stop > s.pos) - s.pos
-  return '<span>' + I('banknote') + (n === 1 ? 'Payday is next' : 'Payday in ' + n + ' stops') + '</span>'
+  if (!n) return ''
+  return (
+    '<span>' +
+    I('banknote') +
+    (n === 1 ? 'Payday is next: ' : 'Payday in ' + n + ' stops: ') +
+    amt(s.income) +
+    '</span>'
+  )
 }
 // The stops each number on the spinner leads to
 function ahead() {
@@ -857,6 +973,71 @@ function ahead() {
     '</div>'
   )
 }
+// Whose power the button at the bottom belongs to: yours, or on a shared device, whoever's turn it is
+const holder = () => (local && s.phase === 'spin' ? s.active : me)
+const powerOf = (i) => powers[cast[s.players[i].avatar][2]]
+function powerButton() {
+  const i = holder(),
+    [title, sign] = powerOf(i),
+    ready = !anim && canUse(s, i)
+  return B(
+    'power',
+    I(sign) +
+      '<span>' +
+      title +
+      '<small>' +
+      (ready ? 'Use your power' : s.players[i].power ? 'Your power' : 'Used this chapter') +
+      '</small></span>',
+    'powerBtn' + (ready ? ' ready' : s.players[i].power ? '' : ' spent'),
+  )
+}
+function powerPane() {
+  modal = 'power'
+  const i = holder(),
+    key = cast[s.players[i].avatar][2],
+    [title, sign, does, when] = powers[key],
+    ready = canUse(s, i),
+    end = stops(s)
+  const how = {
+    spin: 'You can use it when it’s your turn to spin.',
+    vote: 'You can use it when you’re both deciding something. Look for its button next to “Lock in”.',
+    talk: 'You can use it when you’ve disagreed and get a second try.',
+  }[when]
+  pane(
+    '<div class="center"><span class="badge big power">' +
+      I(sign) +
+      '</span>' +
+      heading(name(i) + '’s power', title) +
+      '<p class="lead">' +
+      does +
+      '</p></div>' +
+      (ready && key === 'step'
+        ? '<div class="ahead">' +
+          [1, 2, 3, 4]
+            .filter((n) => s.pos + n <= end)
+            .map((n) =>
+              B(
+                'use-' + n,
+                badge(s.route[s.pos + n]) + '<b>' + types[s.route[s.pos + n]][0] + '</b>',
+                'next',
+              ),
+            )
+            .join('') +
+          '</div>'
+        : '<p class="center">' +
+          (s.players[i].power ? how : 'You’ve used it. It comes back in the next chapter.') +
+          '</p>' +
+          (ready ? B('use', I(sign) + 'Use it now', 'pixel primary') : '')) +
+      (s.players[i].say
+        ? '<p class="note">' +
+          I('megaphone') +
+          '<span>You also have the last word ' +
+          (s.players[i].say === 1 ? 'once' : s.players[i].say + ' times') +
+          '. Use it when you disagree.</span></p>'
+        : '') +
+      (ready ? B('close', 'Not now', 'pixel secondary') : B('close', 'Okay', 'pixel primary')),
+  )
+}
 function dock() {
   const can = local || s.active === me
   return (
@@ -883,7 +1064,7 @@ function dock() {
       !can || anim || s.phase !== 'spin' ? 'disabled' : '',
     ) +
     '<nav>' +
-    B('goals', I('target') + 'My goals') +
+    powerButton() +
     B('journal', I('book-open') + 'Our story') +
     B('help', I('circle-help') + 'How to play') +
     '</nav></footer>'
@@ -919,8 +1100,12 @@ function landing() {
   const [title, , , what] = types[s.type],
     left = stops(s) - s.pos,
     spinner = local || s.active !== me ? name(s.active) : 'You',
-    solo = s.type === 'secret',
-    watching = solo && !local && s.active !== me
+    solo = s.phase === 'personal',
+    // Who gets to look first, or on their own
+    whom = solo ? s.decider : s.active,
+    watching = solo && !local && whom !== me,
+    surprise = ['sequel', 'truth', 'crisis'].includes(s.type),
+    last = s.type === 'end' && lastChapter(s)
   return (
     '<section class="landing" role="dialog" aria-label="Where you landed"><div class="landTop" style="background:' +
     types[s.type][2] +
@@ -930,10 +1115,17 @@ function landing() {
     spinner +
     ' spun a ' +
     s.roll +
-    '. You landed on</small><h2>' +
-    title +
+    (surprise ? '. But hold on…' : '. You landed on') +
+    '</small><h2>' +
+    (last ? 'One last question' : title) +
     '</h2></div></div><div class="landBody"><p>' +
-    what +
+    (s.because
+      ? 'At ' + s.because.age + ', you chose “' + esc(s.because.text) + '”. It isn’t finished with you.'
+      : last
+        ? 'You’re 65. There’s only one thing left to ask.'
+        : s.type === 'game'
+          ? 'Next up: <b>' + gameNames[s.event.game].toLowerCase() + '</b>. ' + what
+          : what) +
     '</p>' +
     (s.paid == null
       ? ''
@@ -941,8 +1133,8 @@ function landing() {
         I('banknote') +
         '<span>' +
         (s.paid < 0
-          ? 'You passed payday, but bills came to more than your pay: '
-          : 'You passed payday! Salaries minus bills: ') +
+          ? 'You passed payday, but you spend more than you earn: '
+          : 'You passed payday! Your pay is in: ') +
         '</span>' +
         money(s.paid) +
         '</p>') +
@@ -965,10 +1157,14 @@ function landing() {
     (local && s.type !== 'chance'
       ? '<p class="hush">' +
         I('eye-off') +
-        name(1 - s.active) +
+        name(1 - whom) +
         ', look away. ' +
-        name(s.active) +
-        (solo ? ' has something private to look at.' : ' goes first.') +
+        name(whom) +
+        (s.type === 'secret'
+          ? ' has something private to look at.'
+          : solo
+            ? ' decides this one.'
+            : ' goes first.') +
         '</p>'
       : '') +
     B(
@@ -978,7 +1174,7 @@ function landing() {
         : s.type === 'chance'
           ? 'See what happened'
           : local
-            ? 'I’m ' + name(s.active) + ', show me'
+            ? 'I’m ' + name(whom) + ', show me'
             : 'See what’s up',
       'pixel primary go',
     ) +
@@ -986,8 +1182,24 @@ function landing() {
   )
 }
 // Shown before a spin when something big changed: a new game, a new chapter or a new city.
+const dreamCard = (g) =>
+  '<div class="goal' +
+  (g.done ? ' done' : '') +
+  '"><span class="badge" style="background:' +
+  dreams[g.key][2] +
+  '">' +
+  I(dreams[g.key][1]) +
+  '</span><div><small>' +
+  whose(g.who) +
+  '</small><b>' +
+  dreams[g.key][0] +
+  '</b>' +
+  bar(g) +
+  '</div><strong>' +
+  (g.done ? 'Came true!' : g.now + '/' + g.need) +
+  '</strong></div>'
 function news() {
-  const [title, from, to] = chapters(s)[s.chapter]
+  const [title, from, to, line] = chapters(s)[s.chapter]
   if (notice.start) {
     const fresh = !get('played')
     return (
@@ -996,19 +1208,18 @@ function news() {
       heart +
       face(1) +
       '</div><div class="center">' +
-      heading('Your story starts here', name(0) + ' &amp; ' + name(1)) +
-      '</div>' +
-      placeCard(s.city, 'Your first home', 'You’re both 21, with ' + cash(s.bank) + ' between you.') +
-      '<p>Get to 65 together without going broke or drifting apart.</p>' +
-      (local
-        ? '<h4>Each of you has 3 secret goals</h4><div class="pair">' +
-          s.players
-            .map((p, i) => B('private-' + i, face(i) + name(i) + '’s goals', 'pixel secondary'))
-            .join('') +
-          '</div>'
-        : '<h4>Your secret goals</h4>' + goalsList(mine())) +
+      heading(placeName(s.city) + ' · You’re both 21', 'The promise') +
+      '<p class="story">One night, on a rooftop, you each said out loud what you wanted most. Then you promised: <b>before we’re 65, all of it.</b></p></div>' +
+      goals(s).map(dreamCard).join('') +
+      '<p>Your choices move these forwards, or backwards. You start with ' +
+      cash(s.bank) +
+      ' and a lot of confidence.</p>' +
       (fresh ? B('help', 'Show me how to play', 'pixel primary go') : '') +
-      B('begin', fresh ? 'Skip and start' : 'Start playing', 'pixel ' + (fresh ? 'secondary' : 'primary go'))
+      B(
+        'begin',
+        fresh ? 'Skip and start' : 'Start your life',
+        'pixel ' + (fresh ? 'secondary' : 'primary go'),
+      )
     )
   }
   const home = s.city === s.base
@@ -1017,7 +1228,11 @@ function news() {
       ? heading(
           'Chapter ' + (s.chapter + 1) + ' of ' + chapters(s).length + ' · Ages ' + from + ' to ' + to,
           title,
-        ) + timeline()
+        ) +
+        timeline() +
+        '<p class="story">' +
+        line +
+        '</p>'
       : heading(
           home ? 'You’re home' : 'You’ve arrived',
           (home && s.places.indexOf(s.city) < s.places.length - 1 ? 'Back in ' : 'Welcome to ') +
@@ -1033,16 +1248,15 @@ function news() {
       ? 'You’re here for ' + plural(s.visitLeft, 'stop') + ', then you go back to ' + placeName(s.base) + '.'
       : notice.city
         ? 'This is home for now. The road ahead has changed too.'
-        : 'Same city, new road. The stops have been shuffled.') +
-    '</p><div class="table">' +
-    row('Shared money', cash(s.bank) + ' <small>' + amt(s.income) + ' each payday</small>') +
-    row('Bond', s.bond + ' <small>' + feeling(s.bond) + '</small>') +
-    '</div>' +
+        : 'Same city, new road. Your powers are ready again.') +
+    '</p>' +
+    (notice.chapter ? '<h4>How the promise is going</h4>' + goals(s).map(dreamCard).join('') : '') +
     B('begin', 'Next spin: ' + (local || s.active !== me ? name(s.active) : 'you'), 'pixel primary go')
   )
 }
 function render() {
-  if (!s || screen !== 'board') return
+  // A mini game draws itself. Leave it alone until it's over.
+  if (!s || screen !== 'board' || playing) return
   const scroll = $('event')?.scrollTop || 0
   display({
     mode: 'board',
@@ -1095,7 +1309,13 @@ const voteRow = (i, v, label = '') =>
   '</b><span>' +
   esc(optionText(v)) +
   '</span></div>'
-const optionText = (v) => s.event.options[v].text
+const optionText = (v) => s.event.options[v]?.text ?? ''
+// What a set of points does to the three dreams on screen. Anything else isn't worth mentioning.
+const wishes = (points = {}, k = 1) =>
+  goals(s)
+    .filter((g) => points[g.key] && (!g.done || s.fresh?.includes(g.key)))
+    .map((g) => ({ ...g, n: points[g.key] * k }))
+const owner = (g) => (g.who === 2 ? 'Your shared dream' : name(g.who) + '’s dream')
 const firstVotes = () => '<div class="votes">' + s.initial.map((v, i) => voteRow(i, v)).join('') + '</div>'
 // After a second vote, show what each player did with their chance to move.
 const bothVotes = () =>
@@ -1152,14 +1372,29 @@ function receipt(h) {
         '</b></div>'
       : ''
   const total = (icon, label, now, change) =>
-    '<div>' + icon + '<small>' + label + '</small><strong>' + now + '</strong>' + change + '</div>'
+    '<div>' + icon + '<small>' + label + '</small><strong>' + now + '</strong>' + (change || '') + '</div>'
   return (
     '<div class="totals">' +
-    total(I('coins'), 'Shared money', cash(s.bank), money(s.bank - from.bank)) +
-    total(heart, 'Bond · ' + feeling(s.bond), s.bond, bond(s.bond - from.bond)) +
+    total(I('coins'), 'Shared money', cash(s.bank), s.bank === from.bank ? '' : money(s.bank - from.bank)) +
+    total(heart, 'Bond · ' + feeling(s.bond), s.bond, s.bond === from.bond ? '' : bond(s.bond - from.bond)) +
     '</div><div class="receipt">' +
+    wishes(s.receipt.goals)
+      .map(
+        (g) =>
+          '<div class="line wishLine"><span>' +
+          I(dreams[g.key][1]) +
+          owner(g) +
+          '</span><b><span class="' +
+          (g.n < 0 ? 'down' : 'up') +
+          '">' +
+          signed(g.n) +
+          '</span>' +
+          (g.done ? 'Came true!' : g.now + '/' + g.need) +
+          '</b></div>',
+      )
+      .join('') +
     lines.map(line).join('') +
-    line(['Payday, after bills', payday, 0, 0]) +
+    line(['Payday', payday, 0, 0]) +
     line(['Everyday life', 0, -s.receipt.wear, 0]) +
     '</div>'
   )
@@ -1179,31 +1414,31 @@ const thumb = (to) =>
       ? '<span class="sceneThumb mystery">?</span>'
       : '<img class="sceneThumb" alt="" src="' + asset(to + '.webp') + '">'
 // What an option costs and gives, in the order people look for it
-function effects(o, wallet) {
+function effects(o) {
   const to = destination(o),
+    k = s.doubled ? 2 : 1,
     chip = (text, kind = '') => '<em class="' + kind + '">' + text + '</em>',
-    side = ({ cash, bond: b, income }) =>
-      [cash ? money(cash) : '', b ? bond(b) : '', income ? money(income) + ' each payday' : '']
+    pay = (n) => (n > 0 ? 'Pay rise ' : 'Pay cut ') + '₹' + Math.abs(n) + 'k',
+    side = ({ cash, bond: b, income, goals: points }) =>
+      [
+        cash ? money(cash * k) : '',
+        b ? bond(b * k) : '',
+        income ? '<span class="' + (income < 0 ? 'down' : 'up') + '">' + pay(income * k) + '</span>' : '',
+        ...wishes(points, k).map(
+          (g) =>
+            '<span class="' + (g.n < 0 ? 'down' : 'up') + '">' + owner(g) + ' ' + signed(g.n) + '</span>',
+        ),
+      ]
         .filter(Boolean)
-        .join(' ') || 'nothing'
-  if (o.risk)
-    return (
-      '<span class="odds">' +
-      I('dices') +
-      '<span><b>' +
-      Math.round(o.risk.chance * 100) +
-      '% chance</b> ' +
-      side(o.risk.win) +
-      '</span><span><b>If not</b> ' +
-      side(o.risk.lose) +
-      '</span></span>'
-    )
+        .join(', ') || 'nothing happens'
+  const worst = (o.cash + (o.risk ? Math.min(0, o.risk.lose.cash) : 0)) * k
   return [
-    o.cash
-      ? chip(amt(o.cash) + (wallet ? ' pocket money' : ''), o.cash < 0 ? 'bad' : 'good')
-      : chip('Free', 'plain'),
-    o.bond ? chip(heart + signed(o.bond), o.bond < 0 ? 'bad' : 'good') : '',
-    o.income ? chip(amt(o.income) + ' each payday', o.income < 0 ? 'bad' : 'good') : '',
+    ...wishes(o.goals, k).map((g) =>
+      chip(I(dreams[g.key][1]) + owner(g) + ' ' + signed(g.n), g.n < 0 ? 'bad wishful' : 'wishful'),
+    ),
+    o.cash ? chip(amt(o.cash * k), o.cash < 0 ? 'bad' : 'good') : '',
+    o.bond ? chip(heart + signed(o.bond * k), o.bond < 0 ? 'bad' : 'good') : '',
+    o.income ? chip(pay(o.income * k), o.income < 0 ? 'bad' : 'good') : '',
     o.mode === 'move'
       ? chip(I('house') + 'You move there', 'go')
       : to === '?'
@@ -1212,36 +1447,292 @@ function effects(o, wallet) {
           ? chip(I('plane') + 'Trip', 'go')
           : '',
     o.job ? chip(I('briefcase-business') + 'New job', 'go') : '',
-    o.gives ? chip(I(household[o.gives][1]) + household[o.gives][0], 'go') : '',
-    !wallet && o.cash < 0 && s.bank + o.cash < 0 ? chip('More than you have', 'warn') : '',
-    { fun: chip('Fun', 'plain'), build: chip('Project', 'plain'), family: chip('Family', 'plain') }[o.tag] ||
-      '',
+    household[o.gives] ? chip(I(household[o.gives][1]) + household[o.gives][0], 'go') : '',
+    worst < 0 && s.bank + worst < 0 ? chip('More than you have', 'warn') : '',
+    o.risk
+      ? '<span class="odds">' +
+        I('dices') +
+        '<span><b>' +
+        Math.round(o.risk.chance * 100) +
+        '% chance</b> ' +
+        side(o.risk.win) +
+        '</span><span><b>If not</b> ' +
+        side(o.risk.lose) +
+        '</span></span>'
+      : '',
   ].join('')
 }
 const verdict = {
   Agreed: 'You agreed!',
-  'In sync': 'Same answer!',
-  'Out of sync': 'Not this time',
   Deal: 'It’s a deal',
   'No deal': 'No deal',
-  Surprise: 'Surprise',
-  Secret: 'Secret treat',
+  Truce: 'You called a truce',
+}
+// How the pair did in a mini game, player by player
+function gameResult(e) {
+  if (e.game === 'most')
+    return (
+      '<div class="votes">' +
+      e.asks
+        .map((ask, i) => {
+          const [a, b] = s.scores.map((v) => (v >> i) & 1)
+          return (
+            '<div class="askRow ' +
+            (a === b ? 'same' : '') +
+            '"><span>…' +
+            ask +
+            '?</span><div>' +
+            [a, b]
+              .map((v, who) => '<small>' + name(who) + ' said</small><b>' + name(v) + '</b>')
+              .map((t) => '<span>' + t + '</span>')
+              .join('') +
+            '</div></div>'
+          )
+        })
+        .join('') +
+      '</div>'
+    )
+  if (!skill.includes(e.game)) return firstVotes()
+  return (
+    '<div class="votes">' +
+    s.scores
+      .map(
+        (v, i) =>
+          '<div class="vote' +
+          (s.victor === i ? ' won' : '') +
+          '">' +
+          face(i) +
+          '<b>' +
+          name(i) +
+          '</b><span>' +
+          (s.victor === i ? I('trophy') : '') +
+          score(e.game, v) +
+          '</span></div>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+const asks = {
+  mind: (other) => 'Pick what you think ' + other + ' will pick. Same answer: +₹20k and +9 bond.',
+  know: (other, about) =>
+    about === me
+      ? 'This one’s about you. Tell the truth: ' + other + ' is guessing your answer.'
+      : 'Guess what ' + other + ' will answer. Get it right: +₹20k and +9 bond.',
+  quiz: () => 'Know it, or guess it. If only one of you is right, they get the last word.',
+  pot: () =>
+    'Both split: ₹60k for you two. One steals: 3 points for the thief’s dream, and a very angry partner. Both steal: nothing.',
+  standoff: () => 'If nobody does it, you lose 11 bond. If only one of you does, they get the last word.',
+}
+// Big moments can turn up at any stop, so name them after what they're about.
+const about = () => {
+  const deck = s.event?.id?.replace(/\d.*/, '')
+  return shared.includes(s.type) && types[deck] ? deck : s.type
+}
+const stopName = (text) =>
+  '<div class="stopName">' +
+  badge(about()) +
+  '<span>' +
+  (s.type === 'end' && lastChapter(s) ? 'One last question' : types[about()][0]) +
+  '<small>' +
+  text +
+  '</small></span></div>'
+// The part of a mini game you do on your own
+function gamePanel(e, other) {
+  const head =
+      stopName(e.birth ? placeName(s.city) : gameNames[e.game] + ' · ' + placeName(s.city)) +
+      '<h2>' +
+      esc(e.title) +
+      '</h2><p class="story">' +
+      esc(e.story) +
+      '</p>',
+    ask = (text) => '<p class="ask">' + I('gamepad-2') + '<span>' + text + '</span></p>'
+  if (skill.includes(e.game))
+    return (
+      head +
+      ask(
+        rules[e.game] +
+          (e.birth ? ' Your taps are added together.' : ' Beat ' + other + ' to win the last word.'),
+      ) +
+      '<div id="play">' +
+      (scored === null
+        ? B('play', 'I’m ready', 'pixel primary go')
+        : '<div class="myScore"><small>You got</small><strong>' +
+          score(e.game, scored) +
+          '</strong></div>' +
+          B('score', 'Hand it in', 'pixel primary go')) +
+      '</div>'
+    )
+  if (e.game === 'most')
+    return (
+      head +
+      '<h4>Who’s more likely to…</h4>' +
+      e.asks
+        .map(
+          (text, i) =>
+            '<div class="askRow"><span>…' +
+            text +
+            '?</span><div>' +
+            s.players
+              .map((_, who) =>
+                B(
+                  'most-' + i + '-' + who,
+                  face(who) + name(who),
+                  'who2' + (picks[i] === who ? ' selected' : ''),
+                  'aria-pressed="' + (picks[i] === who) + '"',
+                ),
+              )
+              .join('') +
+            '</div></div>',
+        )
+        .join('') +
+      B(
+        'lock',
+        e.asks.every((_, i) => picks[i] !== undefined) ? 'Lock in my answers' : 'Answer all three',
+        'pixel primary',
+        e.asks.every((_, i) => picks[i] !== undefined) ? '' : 'disabled',
+      )
+    )
+  return (
+    head +
+    ask(asks[e.game](other, s.active)) +
+    choices(e, () => '') +
+    B(
+      'lock',
+      choice === null ? 'Pick one' : 'Lock in my answer',
+      'pixel primary',
+      choice === null ? 'disabled' : '',
+    )
+  )
+}
+const choices = (e, detail, extra = () => '') =>
+  '<div class="options">' +
+  e.options
+    .map((o, i) => {
+      const active = choice === i,
+        tags = detail(o, i)
+      return (
+        '<button type="button" class="opt ' +
+        (active ? 'selected' : '') +
+        '" aria-pressed="' +
+        active +
+        '" data-act="opt-' +
+        i +
+        '">' +
+        thumb(destination(o)) +
+        '<div>' +
+        esc(o.text) +
+        extra(i) +
+        (tags ? '<small>' + tags + '</small>' : '') +
+        '</div>' +
+        '<span class="tick">' +
+        (active ? I('check') : '') +
+        '</span></button>'
+      )
+    })
+    .join('') +
+  '</div>'
+// The bottom of a decision: confirm, plus anything else you're able to do right now
+function decideBar(label, ready) {
+  const [title, sign] = powerOf(me),
+    extra =
+      (canSay(s, me) ? B('lastword', I('megaphone') + 'Last word', 'pixel trick') : '') +
+      (canUse(s, me) ? B('power', I(sign) + title, 'pixel trick') : '')
+  return (
+    '<div class="decide">' + extra + B('lock', label, 'pixel primary', ready ? '' : 'disabled') + '</div>'
+  )
+}
+function wordPane() {
+  modal = 'lastword'
+  pane(
+    '<div class="center"><span class="badge big power">' +
+      I('megaphone') +
+      '</span>' +
+      heading('You won this in a mini game', 'Have the last word') +
+      '<p class="lead">Your first answer, “' +
+      esc(optionText(s.initial[me])) +
+      '”, simply happens. ' +
+      name(1 - me) +
+      ' won’t like it: you lose 8 bond.</p></div>' +
+      B('say', 'My answer wins', 'pixel primary') +
+      B('close', 'Never mind', 'pixel secondary'),
+  )
+}
+const used = () =>
+  [
+    s.doubled ? [s.doubled - 1, 'went all in. Everything below counts double.'] : null,
+    s.haggled ? [s.haggled - 1, 'haggled. Everything below costs half.'] : null,
+    s.peeked === me && s.votes[1 - me] > -1 && s.votes[1 - me] !== null
+      ? [me, 'sneaked a look: ' + name(1 - me) + ' picked “' + esc(optionText(s.votes[1 - me])) + '”.']
+      : null,
+  ]
+    .filter(Boolean)
+    .map(([who, text]) => '<p class="note">' + face(who) + '<span>' + name(who) + ' ' + text + '</span></p>')
+    .join('')
+function result() {
+  const e = s.event,
+    h = s.history.at(-1),
+    going = s.travel && s.travel.mode !== 'stay',
+    game = e?.game && s.scores,
+    bad = ['No deal', 'Lost'].includes(h.reason) || s.luck === false
+  const title =
+    h.reason === 'Last word'
+      ? name(s.boss) + ' had the last word'
+      : h.reason === 'Deal' && s.boss != null
+        ? 'It’s a deal'
+        : verdict[h.reason] || esc(h.title)
+  const notes = [
+    h.note,
+    s.peeked != null ? s.players[s.peeked].name + ' sneaked a look before answering.' : '',
+  ]
+    .filter(Boolean)
+    .map((text) => '<p class="note">' + I('sparkles') + '<span>' + esc(text) + '</span></p>')
+    .join('')
+  return (
+    stopName(placeName(s.city) + ' · Age ' + s.age) +
+    '<h2>' +
+    title +
+    '</h2>' +
+    (s.type === 'chance' ? '<p class="story">' + esc(e.story) + '</p>' : '') +
+    (game ? gameResult(e) : s.second ? bothVotes() : s.initial && h.reason !== 'Agreed' ? firstVotes() : '') +
+    '<div class="outcome ' +
+    (bad ? 'sad' : '') +
+    '">' +
+    esc(h.text) +
+    '</div>' +
+    goals(s)
+      .filter((g) => s.fresh?.includes(g.key))
+      .map(
+        (g) =>
+          '<div class="cameTrue"><span class="badge big" style="background:' +
+          dreams[g.key][2] +
+          '!important">' +
+          I(dreams[g.key][1]) +
+          '</span><div><small>' +
+          owner(g) +
+          ' came true</small><strong>' +
+          dreams[g.key][0] +
+          '</strong></div></div>',
+      )
+      .join('') +
+    (going
+      ? placeCard(
+          s.travel.city,
+          s.travel.mode === 'move' ? 'Your new home' : 'A trip for two stops',
+          cities[s.travel.city].country + ' · ' + cities[s.travel.city].tag,
+        )
+      : '') +
+    notes +
+    receipt(h) +
+    B('next', nextLabel(), 'pixel primary go', s.ready[me] ? 'disabled' : '')
+  )
 }
 function eventPanel() {
   if (s.phase === 'finish') return finish()
   const e = s.event,
     personal = s.phase === 'personal',
     talk = s.phase === 'talk',
-    match = s.type === 'match',
     other = name(1 - me)
-  const stopName = (text) =>
-    '<div class="stopName">' +
-    badge(s.type) +
-    '<span>' +
-    types[s.type][0] +
-    '<small>' +
-    text +
-    '</small></span></div>'
   if (gate)
     return (
       (talk ? countdown() : '') +
@@ -1251,60 +1742,47 @@ function eventPanel() {
       '<p>' +
       (talk
         ? 'You picked different things, so you each get one more try.'
-        : name(1 - me) + ' has chosen. Don’t say what!') +
+        : personal
+          ? 'This one is only for ' + name(me) + '.'
+          : s.votes[1 - me] !== null
+            ? name(1 - me) +
+              (e.game ? ' has had a go. Don’t say how it went!' : ' has chosen. Don’t say what!')
+            : 'It’s your turn to answer.') +
       '</p></div>' +
       (talk ? firstVotes() : '') +
       B('reveal', 'I’m ' + name(me), 'pixel primary go')
     )
-  if (s.phase === 'result') {
-    const h = s.history.at(-1),
-      going = s.travel && s.travel.mode !== 'stay',
-      bad = h.reason === 'No deal' || h.reason === 'Out of sync' || s.luck === false
+  if (s.phase === 'result') return result()
+  if (personal && me !== s.decider)
     return (
-      stopName(placeName(s.city)) +
-      '<h2>' +
-      (h.reason === 'Surprise' ? esc(h.title) : verdict[h.reason] || esc(h.title)) +
-      '</h2>' +
-      (s.type === 'chance' ? '<p>' + esc(e.story) + '</p>' : '') +
-      (s.second ? bothVotes() : s.initial && h.reason !== 'Agreed' ? firstVotes() : '') +
-      '<div class="outcome ' +
-      (bad ? 'sad' : '') +
-      '">' +
-      esc(h.text) +
-      '</div>' +
-      (going
-        ? placeCard(
-            s.travel.city,
-            s.travel.mode === 'move' ? 'Your new home' : 'A trip for two stops',
-            cities[s.travel.city].country + ' · ' + cities[s.travel.city].tag,
-          )
-        : '') +
-      (h.note ? '<p class="note">' + I('sparkles') + '<span>' + esc(h.note) + '</span></p>' : '') +
-      receipt(h) +
-      B('next', nextLabel(), 'pixel primary go', s.ready[me] ? 'disabled' : '')
-    )
-  }
-  if (personal && me !== s.active)
-    return (
+      (s.type === 'truth' ? stopName(placeName(s.city)) : '') +
       '<div class="center">' +
-      face(s.active) +
-      heading('Secret treat', name(s.active) + ' is choosing') +
-      '<p>You can’t see what it is. If ' +
-      name(s.active) +
-      ' uses your shared money, you’ll find out in two turns.</p></div>'
+      face(s.decider) +
+      (s.type === 'truth'
+        ? heading(name(s.decider) + ' is deciding what happens now', esc(e.title)) +
+          '<p class="story">' +
+          esc(e.story) +
+          '</p>'
+        : heading('Temptation', name(s.decider) + ' is thinking about something') +
+          '<p>It’s private. ' +
+          name(s.decider) +
+          ' might tell you. Or not.</p>') +
+      '</div>'
     )
   if (s.votes[me] != null)
     return (
       (talk ? countdown() : '') +
       '<div class="center">' +
       face(1 - me) +
-      heading('Your answer is locked in', 'Waiting for ' + other) +
+      heading(e.game ? 'You’re done' : 'Your answer is locked in', 'Waiting for ' + other) +
       '<p>' +
       (talk
         ? 'Did you both switch? Did either of you? You’ll see in a moment.'
-        : 'You’ll both see the answers at the same time.') +
+        : 'You’ll both see what happened at the same time.') +
       '</p></div>'
     )
+  if (e.game) return gamePanel(e, other)
+  const alone = s.type === 'crisis' || (s.type === 'end' && lastChapter(s))
   return (
     (talk ? countdown() : '') +
     (talk ? '' : stopName(placeName(s.city) + ' · Age ' + s.age)) +
@@ -1313,84 +1791,54 @@ function eventPanel() {
     '</h2>' +
     (talk
       ? '<p>You picked different things. Choose once more, in secret.</p>' + stakes()
-      : '<p class="story">' +
+      : (s.because
+          ? '<p class="because">' +
+            I('clock-3') +
+            'Because at ' +
+            s.because.age +
+            ', you chose “' +
+            esc(s.because.text) +
+            '”</p>'
+          : '') +
+        '<p class="story">' +
         esc(e.story) +
         '</p><p class="ask">' +
-        I(personal ? 'eye-off' : match ? 'brain' : 'lock') +
+        I(personal ? 'eye-off' : 'lock') +
         '<span>' +
-        (personal
-          ? 'Only you can see this. You have ' + cash(mine().wallet) + ' pocket money.'
-          : match
-            ? 'Pick what you think ' + other + ' will pick. Match to win ₹20k and 10 bond.'
-            : 'Pick one in secret. ' +
-              (local && s.votes[1 - me] !== null ? other + ' has already chosen.' : other + ' picks too.')) +
+        (s.type === 'truth'
+          ? 'Only you decide this one.'
+          : personal
+            ? 'Only you can see this. ' + other + ' may find out one day.'
+            : alone
+              ? 'Answer honestly. There’s no second try.'
+              : 'Pick one in secret. ' +
+                (local && s.votes[1 - me] !== null
+                  ? other + ' has already chosen.'
+                  : other + ' picks too.')) +
         '</span></p>') +
-    '<div class="options">' +
-    e.options
-      .map((o, i) => {
-        const active = choice === i,
-          tags = match ? '' : effects(o, personal && i === 0)
-        return (
-          '<button type="button" class="opt ' +
-          (active ? 'selected' : '') +
-          '" aria-pressed="' +
-          active +
-          '" data-act="opt-' +
-          i +
-          '"' +
-          (personal && i === 0 && mine().wallet + o.cash < 0 ? ' disabled' : '') +
-          '>' +
-          thumb(destination(o)) +
-          '<div>' +
-          esc(o.text) +
-          (talk && s.initial.includes(i)
-            ? '<span class="backer">' +
-              face(s.initial.indexOf(i)) +
-              (s.initial[me] === i ? 'Your pick' : other + '’s pick') +
-              '</span>'
-            : '') +
-          (tags ? '<small>' + tags + '</small>' : '') +
-          '</div>' +
-          '<span class="tick">' +
-          (active ? I('check') : '') +
-          '</span></button>'
-        )
-      })
-      .join('') +
-    '</div>' +
-    B(
-      'lock',
+    used() +
+    choices(
+      e,
+      (o) => (alone ? '' : effects(o) || '<em class="plain">Nothing changes</em>'),
+      (i) =>
+        talk && s.initial.includes(i)
+          ? '<span class="backer">' +
+            face(s.initial.indexOf(i)) +
+            (s.initial[me] === i ? 'Your pick' : other + '’s pick') +
+            '</span>'
+          : '',
+    ) +
+    decideBar(
       choice === null
         ? 'Pick one'
         : personal
           ? 'Confirm'
           : talk
-            ? 'Lock in my final answer'
+            ? 'Lock in final answer'
             : 'Lock in my answer',
-      'pixel primary',
-      choice === null ? 'disabled' : '',
+      choice !== null,
     )
   )
-}
-function goalsList(p) {
-  return p.goals
-    .map((i) => {
-      const [v, max] = progress(s, p, i)
-      return (
-        '<div class="goal">' +
-        I(v >= max ? 'badge-check' : 'target') +
-        '<div><b>' +
-        goals[i][0] +
-        '</b><p>' +
-        target(s, i).text +
-        '</p></div><strong>' +
-        v +
-        '/' +
-        max +
-        '</strong></div>'
-      )
-    })
-    .join('')
 }
 const job = (p) => p.job || cast[p.avatar][1]
 // Everyone and everything you've picked up along the way
@@ -1404,74 +1852,51 @@ const familyRow = () => {
     .join('')
 }
 function finish() {
-  const total = s.players.map(
-    (p) =>
-      p.goals.filter((i) => {
-        const [v, m] = progress(s, p, i)
-        return v >= m
-      }).length,
-  )
+  const { title, story, moments, truths, list } = ending(s),
+    came = list.filter((g) => g.done).length
   return (
-    heading(
-      s.loss ? 'The end, at ' + s.age : 'You made it to 65',
-      { Bankrupt: 'You ran out of money', 'Drifted apart': 'You drifted apart' }[s.loss] ||
-        (new Set(s.places).size >= (s.mode === 'quick' ? 5 : 9)
-          ? 'The backpackers'
-          : s.bank >= (s.mode === 'quick' ? 250 : 600)
-            ? 'The power couple'
-            : s.bond >= 85
-              ? 'Still got it'
-              : 'Made it together'),
-    ) +
-    '<p>' +
-    name(0) +
-    ' &amp; ' +
-    name(1) +
-    ' · ' +
-    (s.age - 21) +
-    ' years together</p>' +
-    '<div class="winner">' +
-    (s.loss
-      ? ''
-      : total[0] === total[1]
-        ? face(0) + face(1) + '<strong>It’s a tie</strong>'
-        : face(total[0] > total[1] ? 0 : 1) +
-          '<strong>' +
-          name(total[0] > total[1] ? 0 : 1) +
-          ' wins</strong>') +
-    '<span>' +
-    name(0) +
-    ' finished ' +
-    plural(total[0], 'goal') +
-    ', ' +
-    name(1) +
-    ' ' +
-    total[1] +
-    '.</span></div>' +
+    '<div class="couple">' +
+    face(0) +
+    heart +
+    face(1) +
+    '</div><div class="center">' +
+    heading(name(0) + ' &amp; ' + name(1) + ' · ' + (s.age - 21) + ' years together', esc(title)) +
+    '<p class="story">' +
+    esc(story) +
+    '</p></div><h4>The promise: ' +
+    came +
+    ' of 3 came true</h4>' +
+    list.map(dreamCard).join('') +
+    (moments.length
+      ? '<h4>The moments that made it</h4><ol class="moments">' +
+        moments
+          .map(
+            (h) =>
+              '<li><b>' +
+              h.age +
+              '</b><div><strong>' +
+              esc(h.title) +
+              '</strong><span>' +
+              esc(h.text) +
+              '</span></div></li>',
+          )
+          .join('') +
+        '</ol>'
+      : '') +
+    (truths.length
+      ? '<h4>Some truths</h4><ul class="truths">' +
+        truths.map((t) => '<li>' + esc(t) + '</li>').join('') +
+        '</ul>'
+      : '') +
     balances() +
     '<div class="table">' +
-    row('Picked the same thing first time', percent(s) === null ? '—' : percent(s) + '%') +
+    row('Agreed first time', percent(s) === null ? '—' : percent(s) + '%') +
     row('Deals made on the second try', s.counts.deal) +
     row('Places you saw', new Set(s.places).size + ' of ' + cities.length) +
-    row('Trips', s.counts.trip) +
-    row('Projects started', s.counts.build) +
     familyRow() +
     '</div><p class="route">' +
     journey() +
-    '</p>' +
-    s.players
-      .map(
-        (p, i) =>
-          '<details><summary>' +
-          name(i) +
-          ' · ' +
-          total[i] +
-          ' of 3 goals</summary>' +
-          goalsList(p) +
-          '</details>',
-      )
-      .join('') +
-    '<div class="pair">' +
+    '</p><div class="pair">' +
     B('journal', I('book-open') + 'Our story', 'pixel secondary') +
     B('recap', I('copy') + 'Copy summary', 'pixel secondary') +
     '</div>' +
@@ -1480,21 +1905,22 @@ function finish() {
 }
 function info(a) {
   modal = a
-  if (a === 'goals')
+  if (a === 'dreams')
     pane(
-      heading('Only for ' + name(me), 'Your secret goals') +
-        '<p>Finish more of these than ' +
-        name(1 - me) +
-        ' and you win.</p>' +
-        goalsList(mine()) +
-        '<div class="table">' +
-        row(
-          'Your pocket money',
-          cash(mine().wallet) + ' <small>+₹' + (mine().avatar === 14 ? 12 : 6) + 'k each payday</small>',
-        ) +
-        '</div>' +
-        fact('sparkles', 'Your skill', cast[mine().avatar][2]) +
-        B('close', 'Done', 'pixel primary'),
+      heading('What you’re doing all this for', 'The promise') +
+        '<p>Make all three come true before you’re 65. Every option shows which dreams it helps or hurts.</p>' +
+        goals(s)
+          .map(
+            (g) =>
+              dreamCard(g) +
+              '<p class="hint">' +
+              (g.done
+                ? 'It happened. Nobody can take it away.'
+                : dreams[g.key][3] + ' ' + plural(g.need - g.now, 'point') + ' to go.') +
+              '</p>',
+          )
+          .join('') +
+        B('close', 'Back to our life', 'pixel primary'),
     )
   if (a === 'journal')
     pane(
@@ -1513,9 +1939,20 @@ function info(a) {
                   '</b>' +
                   esc(h.text) +
                   '<p>' +
-                  money(h.cash + h.payday) +
-                  ' ' +
-                  bond(h.bond) +
+                  [
+                    h.cash + h.payday ? money(h.cash + h.payday) : '',
+                    h.bond ? bond(h.bond) : '',
+                    ...wishes(h.goals).map(
+                      (g) =>
+                        '<span class="' +
+                        (g.n < 0 ? 'down' : 'up') +
+                        '">' +
+                        owner(g) +
+                        ' ' +
+                        signed(g.n) +
+                        '</span>',
+                    ),
+                  ].join(' ') +
                   '</p>' +
                   (h.note ? esc(h.note) : '') +
                   '</article>',
@@ -1560,7 +1997,7 @@ function info(a) {
         ' ' +
         plural(stops(s) - s.pos, 'stop') +
         ' until ' +
-        (lastChapter(s) ? 'you retire.' : 'the next chapter.') +
+        (lastChapter(s) ? 'you’re 65.' : 'the next chapter.') +
         '</p><h4>Places you’ve been: ' +
         been.length +
         ' of ' +
@@ -1573,7 +2010,6 @@ function info(a) {
     )
   }
   if (a === 'stats') {
-    const extra = s.income + bills - (s.raise || 0) - s.players.reduce((n, p) => n + cast[p.avatar][3], 0)
     pane(
       heading('Our life', 'Money and bond') +
         '<div class="totals"><div>' +
@@ -1586,19 +2022,25 @@ function info(a) {
         s.bond +
         '</strong><span>' +
         feeling(s.bond) +
-        '</span></div></div><h4>What you get every payday</h4><div class="table">' +
-        s.players.map((p, i) => row(name(i) + ' · ' + job(p), money(cast[p.avatar][3]))).join('') +
-        (s.raise ? row('Working in ' + placeName(s.base), money(s.raise)) : '') +
-        (extra ? row('Raises, projects and other changes', money(extra)) : '') +
-        row('Bills', money(-bills)) +
-        row('Total', money(s.income)) +
-        '</div>' +
+        '</span></div></div><div class="table">' +
+        row('Your pay, after everyday costs', money(s.income)) +
+        s.players.map((p, i) => row(name(i), job(p))).join('') +
+        '</div><p>You get this every time you cross a payday mark, twice a chapter. New jobs, moves and children change it.</p>' +
         (familyRow() ? '<h4>Your household</h4><div class="table">' + familyRow() + '</div>' : '') +
         '<h4>How to look after your bond</h4><p>It drops by ' +
         wear +
-        ' at every stop. Agreeing, having fun and making time for each other bring it back up. At zero, the game ends.</p>' +
-        '<h4>Skills</h4>' +
-        s.players.map((p, i) => '<p><b>' + name(i) + '.</b> ' + cast[p.avatar][2] + '</p>').join('') +
+        ' at every stop. Agreeing, being kind and winning mini games bring it back up. If it hits zero, one of you packs a suitcase.</p>' +
+        '<h4>Your powers</h4>' +
+        s.players
+          .map((p, i) =>
+            fact(
+              powerOf(i)[1],
+              name(i) + ' · ' + powerOf(i)[0],
+              powerOf(i)[2] + (p.power ? '' : ' <b>Used this chapter.</b>'),
+              '#ffda7b',
+            ),
+          )
+          .join('') +
         B('close', 'Done', 'pixel primary'),
     )
   }
@@ -1621,6 +2063,23 @@ function info(a) {
           : 'Your game is saved for 7 days. Come back in this same browser.') +
         '</p>',
     )
+}
+// Hands the panel over to the mini game until it has a score
+function startPlay() {
+  const e = epoch,
+    turn = s.turn
+  playing = true
+  play(
+    s.event.game,
+    $('play'),
+    s.event.go || 'Tap!',
+    () => playing && epoch === e && s?.turn === turn && !!$('play'),
+    (n) => {
+      playing = false
+      scored = n
+      render()
+    },
+  )
 }
 function remaining() {
   return Math.max(0, Math.ceil((s.deadline - Date.now() - clock) / 1000))
@@ -1738,25 +2197,30 @@ async function click(a) {
     overlay.querySelector('.dialog').scrollTop = y
     return
   }
+  if (k === 'wish') {
+    dream = v
+    const y = overlay.querySelector('.dialog').scrollTop
+    showDream()
+    overlay.querySelector('.dialog').scrollTop = y
+    return
+  }
+  if (k === 'dreamt' && dream) return dreamt()
   if (k === 'recap') {
+    const end = ending(s)
     const lines = [
       'Jodi · ' + modes[s.mode].name,
-      s.players.map((p) => p.name).join(' & ') + ' · ' + (s.loss || 'Made it to 65 together'),
-      s.age - 21 + ' years together · ' + s.history.length + ' stops',
-      journey(),
-      'Shared money ' + cash(s.bank) + ' · Bond ' + s.bond + '/100',
-      'Picked the same thing first time: ' + (percent(s) === null ? '—' : percent(s) + '%'),
-      new Set(s.places).size + ' cities · ' + s.counts.trip + ' trips · ' + s.counts.build + ' projects',
-      ...s.players.map(
-        (p) =>
-          p.name +
-          ' completed ' +
-          p.goals.filter((i) => {
-            const [v, max] = progress(s, p, i)
-            return v >= max
-          }).length +
-          ' of 3 goals',
+      s.players.map((p) => p.name).join(' & ') + ' · ' + (s.age - 21) + ' years together',
+      end.title + '. ' + end.story,
+      ...end.list.map(
+        (g) =>
+          (g.done ? '✓ ' : '✗ ') +
+          dreams[g.key][0] +
+          ' (' +
+          (g.who === 2 ? 'both of us' : s.players[g.who].name) +
+          ')',
       ),
+      ...end.truths,
+      journey(),
     ]
     return copy(lines.join('\n'))
   }
@@ -1773,23 +2237,27 @@ async function click(a) {
     render()
     return
   }
+  if (k === 'most') {
+    picks[+v] = +w
+    return render()
+  }
+  if (k === 'lock' && s.event?.game === 'most')
+    return action('choose', { choice: picks.reduce((sum, who, i) => sum + (who << i), 0) })
   if (k === 'lock' && choice !== null) return action('choose', { choice })
+  if (k === 'play') return startPlay()
+  if (k === 'score' && scored !== null) return action('choose', { choice: scored })
+  if (k === 'power') return powerPane()
+  if (k === 'lastword') return wordPane()
+  if (k === 'say') {
+    close()
+    return action('say')
+  }
+  if (k === 'use') {
+    const id = holder()
+    close()
+    return action('power', v ? { choice: +v } : {}, id)
+  }
   if (k === 'tile') return legend((s?.route || demo)[+v])
-  if (k === 'goals' && local) {
-    modal = 'goals'
-    return pane(
-      heading('Secret goals', 'Who’s looking?') +
-        '<p>Make sure the other person can’t see the screen.</p>' +
-        s.players.map((p, i) => B('private-' + i, img(p.avatar) + name(i), 'pixel secondary')).join(''),
-    )
-  }
-  if (k === 'private') {
-    const prev = me
-    me = +v
-    info('goals')
-    me = prev
-    return
-  }
   info(k)
 }
 document.addEventListener('click', (e) => {
@@ -1802,7 +2270,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault()
   run(async () => {
-    if (e.target.id === 'profile') await profile()
+    if (e.target.id === 'profile') profile()
     if (e.target.id === 'join') {
       code = $('code').value.trim().toUpperCase()
       await peek()

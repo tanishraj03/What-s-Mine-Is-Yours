@@ -59,19 +59,17 @@ export function water(
         vec2 spot(vec2 p) {
           return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
         }
-        // Bright lines where two drifting cells meet, like light on a pool
-        float net(vec2 p) {
-          vec2 cell = floor(p), f = p - cell;
-          float a = 8.0, b = 8.0;
-          for (int j = -1; j <= 1; j++)
-            for (int i = -1; i <= 1; i++) {
-              vec2 g = vec2(float(i), float(j)), o = spot(cell + g);
-              o = 0.5 + 0.42 * sin(uT * 0.85 + 6.2831 * o);
-              vec2 r = g + o - f;
-              float d = dot(r, r);
-              if (d < a) { b = a; a = d; } else if (d < b) b = d;
-            }
-          return sqrt(b) - sqrt(a);
+        // Small brush-stroke waves, scattered in loose rows, that swell up, drift and fade
+        float strokes(vec2 p, float seed) {
+          vec2 size = vec2(3.6, 1.55);
+          p.x += floor(p.y / size.y) * 1.37;
+          vec2 cell = floor(p / size), f = p - (cell + 0.5) * size, r = spot(cell + seed);
+          float life = fract(uT * (0.07 + 0.05 * r.y) + r.x);
+          f -= (r.yx - 0.5) * vec2(1.3, 0.6) + vec2((life - 0.5) * 0.7, 0.0);
+          float len = 0.55 + 0.45 * r.x, along = clamp(f.x / len, -1.0, 1.0);
+          float curve = 0.11 * cos(along * 4.7), thick = 0.075 * (1.0 - along * along);
+          float ink = 1.0 - smoothstep(thick - 0.02, thick + 0.025, abs(f.y - curve));
+          return ink * step(abs(f.x), len) * smoothstep(0.0, 0.3, life) * smoothstep(1.0, 0.7, life) * step(0.3, r.y);
         }`,
       )
       .replace(
@@ -88,9 +86,9 @@ export function water(
           tone = mix(tone, uLight, smoothstep(0.15, 0.95, -swell) * 0.22);
           float near = 1.0 - smoothstep(uFlow.z - 0.06, uFlow.z + 0.06, d - wob * 0.55);
           tone = mix(tone, uShallow, near);
-          float lines = 1.0 - smoothstep(0.02, 0.075, net(q * vec2(0.82, 1.45)));
-          float patchy = smoothstep(0.0, 1.3, sin(p.x * 0.43 + uT * 0.12) + cos(p.y * 0.61 - uT * 0.09 + p.x * 0.25));
-          tone = mix(tone, uLight, lines * 0.62 * patchy);
+          float open = smoothstep(uFlow.z + 0.1, uFlow.z + 0.7, d);
+          tone = mix(tone, uLight, strokes(q, 0.0) * 0.8 * open);
+          tone = mix(tone, uDark, strokes(q + vec2(1.9, 0.83), 7.0) * 0.35 * open);
           // Waves break in two sets, fading out as they form
           for (int k = 0; k < 2; k++) {
             float s = fract(uT * 0.11 + float(k) * 0.5);
